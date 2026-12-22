@@ -73,7 +73,7 @@ struct PartsPane: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            canvas.frame(maxWidth: .infinity, maxHeight: .infinity).background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.horizontal, 18)
+            canvas.frame(maxWidth: .infinity, maxHeight: .infinity).background(.white).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.horizontal, 18)
                 .overlay(alignment: .bottomLeading) {
                     HStack(spacing: 0) { key("arrow.uturn.backward", "撤销", !board.past.isEmpty) { board.undo() }; key("arrow.uturn.forward", "重做", !board.future.isEmpty) { board.redo() } }
                         .padding(3).glass(Capsule(), interactive: false).padding(.leading, 28).padding(.bottom, 10)

@@ -119,7 +119,7 @@ struct DeskView: View {
                 Button(sure ? "再点一下" : "全部还原") { if sure { d.restoreAll(); tick += 1; sure = false } else { sure = true; Task { try? await Task.sleep(for: .seconds(2.6)); sure = false } } }
             }
         }
-        .font(.system(size: 14, weight: .medium)).foregroundStyle(Tone.ink).tint(Tone.ink).buttonStyle(.plain).padding(.horizontal, 18).frame(minHeight: 46).glass(Capsule(), interactive: false)
+        .font(.system(size: 14, weight: .medium)).foregroundStyle(Tone.ink).tint(Tone.ink).buttonStyle(.plain).lineLimit(1).fixedSize().padding(.horizontal, 18).frame(minHeight: 46).glass(Capsule(), interactive: false)
     }
 
     private var bar: some View {
@@ -415,7 +415,7 @@ final class StageView: UIView, UIScrollViewDelegate {
             on(f.page) { k in
                 let m = carry ?? Carry(), g = sticker(k)
                 // 纸面压淡，选中的笔画描一圈边，像贴纸一样浮起来
-                if carry == nil { c.setFillColor(CGColor(gray: 1, alpha: 0.55)); c.fill(CGRect(x: 0, y: 0, width: Page.width, height: Page.height)) }
+                if carry == nil { c.setFillColor(CGColor(gray: 1, alpha: 0.55)); c.addPath(UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: Page.width, height: Page.height), cornerRadius: 10 * Page.width / max(1, sheetSize.width)).cgPath); c.fillPath() }
                 let x = f.x0 + m.dx, y = f.y0 + m.dy, w = (f.x1 - f.x0) * m.s, h = (f.y1 - f.y0) * m.s
                 if let g { UIGraphicsPushContext(c); g.image.draw(in: CGRect(x: x - g.pad * m.s, y: y - g.pad * m.s, width: g.size.width * m.s, height: g.size.height * m.s)); UIGraphicsPopContext() }
                 // 右下角的小拐角：拉它放大缩小
