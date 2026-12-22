@@ -31,7 +31,6 @@ jobs:
 
   # 在模拟器里打开每个界面截图，再操作一遍。很费时间，只在手动运行时做
   screens:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -72,5 +71,11 @@ jobs:
       - name: Pad stroke test
         run: |
           set -o pipefail
-          xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Debug -destination "id=$SIM" -derivedDataPath build test 2>&1 \
-            | grep -E "PADTEST|error:|Test Case|TEST (SUCC|FAIL)|BUILD"
+          xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Debug -destination "id=$SIM" -derivedDataPath build -resultBundlePath t.xcresult test 2>&1 \
+            | grep -E "PADTEST|DESKTEST|error:|Test Case|TEST (SUCC|FAIL)|BUILD"
+      - name: Test screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path t.xcresult --output-path tested || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: tested, path: tested }
