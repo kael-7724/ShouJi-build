@@ -13,6 +13,8 @@ enum Tone {
     /// 深色模式里玻璃常压在白纸上，垫一层黑，字才看得清
     static let smoke = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.04, alpha: 0.72) : UIColor(white: 1, alpha: 0) })
     static let hairline = Color.primary.opacity(0.1)
+    /// 开关打开时的底色。深色模式不能用白的，会跟白色的圆钮混在一起
+    static let on = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.55, alpha: 1) : .black })
 }
 
 extension View {

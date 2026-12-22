@@ -104,8 +104,9 @@ struct PartsPane: View {
                     c.saveGState()
                     c.translateBy(x: f.x0 * v.s + v.x, y: v.y - f.y1 * v.s + f.drop * k); c.scaleBy(x: k, y: k)
                     var s = CGSurface(c, ink: ink)
-                    if !on.isEmpty { c.setAlpha(0.38) }
-                    Ink.draw(f.box, on: &s, bold: thin); c.setAlpha(1)
+                    Ink.draw(f.box, on: &s, bold: thin)
+                    // 盖一层白纱压淡，线条交叉的地方才不会发黑
+                    if !on.isEmpty { c.setFillColor(CGColor(gray: 1, alpha: 0.6)); c.fill(CGRect(x: -500, y: -500, width: 1000, height: 1000)); c.setFillColor(ink) }
                     let picked = f.box.items.indices.filter { $0 < f.owner.count && on.contains(f.owner[$0]) }.map { f.box.items[$0] }
                     if !picked.isEmpty {
                         for (w, gray) in [(6.2, 0.04), (4.9, 1.0)] { c.setStrokeColor(CGColor(gray: gray, alpha: 1)); c.setFillColor(CGColor(gray: gray, alpha: 1)); for i in picked { Ink.halo(i, on: &s, width: 2 * w / k) } }
@@ -185,7 +186,7 @@ struct PartsPane: View {
                     if p?.shape == true, let f = F.fill { choose("斜线", ["没有": false, "涂上": true], ["没有", "涂上"], f) { flag("fill", $0) } }
                     if let a = F.arrow { choose("箭头", ["没有": "", "→": "->", "↔": "<->"], ["没有", "→", "↔"], a == "--" ? "" : a) { flag("arrow", $0) } }
                 }
-                if board.list.kind != "flow", !P.allSatisfy({ !$0.why.isEmpty }) { Toggle("连着的线和字一起动", isOn: Binding(get: { board.tied }, set: { board.tied = $0 })).font(.system(size: 15)).tint(Tone.ink) }
+                if board.list.kind != "flow", !P.allSatisfy({ !$0.why.isEmpty }) { Toggle("连着的线和字一起动", isOn: Binding(get: { board.tied }, set: { board.tied = $0 })).font(.system(size: 15)).tint(Tone.on) }
                 HStack(spacing: 8) {
                     if let p, board.list.kind != "flow", !p.loop { pill("复制一个") { board.double() } }
                     if p?.loop == true { pill("拆开单独改") { board.open() } }

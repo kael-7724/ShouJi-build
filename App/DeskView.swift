@@ -125,7 +125,7 @@ struct DeskView: View {
     private var bar: some View {
         let _ = tick
         return HStack(spacing: 2) {
-            tab(.select, "selection.pin.in.out", "选中"); tab(.pen, "pencil", "写字"); tab(.rubber, "eraser", "橡皮"); tab(.text, "textformat", "文字")
+            tab(.select, "selection.pin.in.out", "选中"); tab(.pen, "pencil", "写字"); tab(.rubber, "eraser", "橡皮"); tab(.text, "", "文字")
             Rectangle().fill(Tone.hairline).frame(width: 1, height: 26).padding(.horizontal, 4)
             key("arrow.uturn.backward", "撤销", desk?.canUndo ?? false) { desk?.undo(); tick += 1 }
             key("arrow.uturn.forward", "重做", desk?.canRedo ?? false) { desk?.redo(); tick += 1 }
@@ -135,7 +135,8 @@ struct DeskView: View {
     }
     private func tab(_ t: Tool, _ icon: String, _ name: String) -> some View {
         Button { tool = t; if t != .select { desk?.clear() }; tick += 1 } label: {
-            Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(tool == t ? Tone.onSolid : Tone.ink).frame(width: 45, height: 48).background(tool == t ? Tone.solid : .clear, in: Circle()).contentShape(Circle())
+            // “字”不用系统图标：textformat 在中文系统里会变成“格式”两个字
+            Group { if icon.isEmpty { Text("字") } else { Image(systemName: icon) } }.font(.system(size: 18, weight: .medium)).foregroundStyle(tool == t ? Tone.onSolid : Tone.ink).frame(width: 45, height: 48).background(tool == t ? Tone.solid : .clear, in: Circle()).contentShape(Circle())
         }.buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(tool == t ? .isSelected : [])
     }
     private func key(_ icon: String, _ name: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {

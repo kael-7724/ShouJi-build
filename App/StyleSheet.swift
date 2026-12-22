@@ -35,7 +35,7 @@ struct StyleSheet: View {
                 }
                 HStack { Text("图放哪").font(.system(size: 15)); Spacer(); Picker("图放哪", selection: $style.figureSide) { Text("单独一块").tag(false); Text("嵌在右边").tag(true) }.pickerStyle(.segmented).frame(width: 220) }
                 HStack { Text("图题").font(.system(size: 15)); Spacer(); Picker("图题", selection: $style.caption) { Text("不要").tag(0); Text("写了才有").tag(1); Text("都编号").tag(2) }.pickerStyle(.segmented).frame(width: 220) }
-                Toggle("页码", isOn: $style.pageNumber).font(.system(size: 15))
+                Toggle("页码", isOn: $style.pageNumber).font(.system(size: 15)).tint(Tone.on)
                 Button("恢复默认") { var d = Style(); d.seed = style.seed; style = d }
                     .font(.system(size: 15)).foregroundStyle(Tone.quiet)
             }

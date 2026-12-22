@@ -159,7 +159,7 @@ struct GlyphDetail: View {
                 Button(role: .destructive) { studio.removeGlyph(g); if studio.library.glyphs[char] == nil { dismiss() } } label: { Image(systemName: "trash").foregroundStyle(Tone.quiet).frame(width: 44, height: 44) }
                     .buttonStyle(.plain).accessibilityLabel("删除这个写法")
             }
-            Toggle("使用", isOn: .init(get: { !off }, set: { studio.setDisabled(g, !$0) })).labelsHidden().tint(Tone.ink)
+            Toggle("使用", isOn: .init(get: { !off }, set: { studio.setDisabled(g, !$0) })).labelsHidden().tint(Tone.on)
         }
         .padding(.horizontal, 14).background(Tone.sheet, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
