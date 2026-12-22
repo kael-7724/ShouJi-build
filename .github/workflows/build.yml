@@ -1,0 +1,76 @@
+name: Build IPA
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          echo "Using $XC"; sudo xcode-select -s "$XC"; xcodebuild -version
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | grep -E "error:|warning:|BUILD" | sort -u
+      - name: Package IPA
+        run: |
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ShouJi.app Payload/
+          zip -qry ShouJi.ipa Payload && ls -lh ShouJi.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: ShouJi-ipa, path: ShouJi.ipa }
+
+  # 在模拟器里打开每个界面截图，再操作一遍。很费时间，只在手动运行时做
+  screens:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XC"
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build build | grep -E "error:|BUILD" | sort -u
+      - name: Screenshots
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)['devices']
+          c=[([int(n) for n in re.findall(r'\d+', k.split('iOS-')[1])][:2], x['name'], x['udid']) for k in d if 'iOS-' in k for x in d[k] if re.fullmatch(r'iPhone \d+( Pro)?', x['name'])]
+          v=max(c); print(v[2]); print(v, file=sys.stderr)")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryLevel 100 --batteryState charged || true
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/ShouJi.app
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          mkdir shots
+          for mode in light dark; do
+            xcrun simctl ui "$ID" appearance $mode
+            for s in home read hand hand2 write style glyphs sync pad figures desk figure parts; do
+              xcrun simctl launch --terminate-running-process "$ID" com.kael.shouji -screen $s -AppleLanguages '(zh-Hans)'
+              sleep 9
+              xcrun simctl io "$ID" screenshot shots/$mode-$s.png
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: shots }
+      - name: Pad stroke test
+        run: |
+          set -o pipefail
+          xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Debug -destination "id=$SIM" -derivedDataPath build test 2>&1 \
+            | grep -E "PADTEST|error:|Test Case|TEST (SUCC|FAIL)|BUILD"

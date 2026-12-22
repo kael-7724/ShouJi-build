@@ -1,0 +1,64 @@
+name: ShouJi
+options:
+  bundleIdPrefix: com.kael
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "2.1"
+    CURRENT_PROJECT_VERSION: "15"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  ShouJi:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Engine
+      - path: Resources
+      # 这些数据和网页版共用一份
+      - path: web/public/todo.json
+        buildPhase: resources
+      # 画图引擎也是同一份
+      - path: web/public/draw.js
+        buildPhase: resources
+      - path: web/public/more
+        type: folder
+        buildPhase: resources
+      - path: web/public/hand
+        type: folder
+        buildPhase: resources
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: 手迹
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hans
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSPhotoLibraryAddUsageDescription: 把手写页存成图片
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kael.shouji
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: [ShouJiUITests]
+  ShouJiUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: ShouJi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kael.shouji.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: ShouJi
