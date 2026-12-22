@@ -8,7 +8,8 @@ import SwiftUI
     private(set) var chosen: [Int] = []
     private(set) var note = ""
     var tied = true
-    private(set) var past: [String] = [], future: [String] = []
+    private(set) var past: [String] = []
+    private(set) var future: [String] = []
     /// 换了选中的部件或撤销以后加一，输入框跟着换内容
     private(set) var round = 0
     @ObservationIgnored private var last = ""
