@@ -72,7 +72,7 @@ struct HomeView: View {
             if markHand == nil { markHand = Hand.random(studio.bones)?.hand }
             // 第一次打开，或者从旧版本升上来：先问要不要登录
             if Stage.name == nil, studio.sync.account == nil, studio.sync.oldPassword == nil, !UserDefaults.standard.bool(forKey: "greeted") { UserDefaults.standard.set(true, forKey: "greeted"); greeting = true }
-            guard let s = Stage.name, let d = studio.drafts.first else { return }
+            guard let s = Stage.name, let d = studio.drafts.first ?? studio.add(Sample.text) as Draft? else { return }
             if s == "sync" { account = true } else if s == "glyphs" { glyphs = true } else if s != "home" { path = [d.id] }
         }
     }

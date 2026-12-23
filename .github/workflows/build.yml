@@ -32,6 +32,10 @@ jobs:
   # 在模拟器里打开每个界面截图，再操作一遍。很费时间，只在手动运行时做
   screens:
     runs-on: xcode-27
+    # 截图和操作分两台机器同时做
+    strategy:
+      fail-fast: false
+      matrix: { part: [shots, tests] }
     steps:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
@@ -45,7 +49,7 @@ jobs:
           set -o pipefail
           xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build build | grep -E "error:|BUILD" | sort -u
-      - name: Screenshots
+      - name: Start simulator
         run: |
           ID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys,re
@@ -54,8 +58,11 @@ jobs:
           v=max(c); print(v[2]); print(v, file=sys.stderr)")
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryLevel 100 --batteryState charged || true
-          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/ShouJi.app
           echo "SIM=$ID" >> "$GITHUB_ENV"
+      - name: Screenshots
+        if: matrix.part == 'shots'
+        run: |
+          ID=$SIM; xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/ShouJi.app
           mkdir shots
           for mode in light dark; do
             xcrun simctl ui "$ID" appearance $mode
@@ -66,16 +73,17 @@ jobs:
             done
           done
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.part == 'shots'
         with: { name: screens, path: shots }
       - name: Pad stroke test
+        if: matrix.part == 'tests'
         run: |
           set -o pipefail
           xcodebuild -project ShouJi.xcodeproj -scheme ShouJi -configuration Debug -destination "id=$SIM" -derivedDataPath build -resultBundlePath t.xcresult test 2>&1 \
             | grep -E "PADTEST|DESKTEST|error:|Test Case|TEST (SUCC|FAIL)|BUILD"
       - name: Test screenshots
-        if: always()
+        if: always() && matrix.part == 'tests'
         run: xcrun xcresulttool export attachments --path t.xcresult --output-path tested || true
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.part == 'tests'
         with: { name: tested, path: tested }
