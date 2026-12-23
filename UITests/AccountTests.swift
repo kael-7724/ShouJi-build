@@ -1,0 +1,33 @@
+import XCTest
+
+/// 登录、并入没登录时写的稿子、收到网站上的稿子、退出。网站是假的，见 MockSite
+final class AccountTests: XCTestCase {
+    private func shot(_ app: XCUIApplication, _ n: String) { let s = XCTAttachment(screenshot: app.screenshot()); s.name = n; s.lifetime = .keepAlways; add(s) }
+    private func card(_ app: XCUIApplication, _ t: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", t)).firstMatch }
+
+    func testSignIn() {
+        let app = XCUIApplication(); app.launchArguments = ["-screen", "home", "-mock", "-AppleLanguages", "(zh-Hans)"]; app.launch()
+        XCTAssertTrue(app.buttons["登录"].waitForExistence(timeout: 30))
+        // 没登录时先写一份
+        app.buttons["新建"].tap(); app.buttons["空白页"].tap()
+        let t = app.textViews.firstMatch; XCTAssertTrue(t.waitForExistence(timeout: 15)); t.typeText("local one"); sleep(1)
+        app.buttons["完成"].tap(); sleep(1); app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(card(app, "local one").waitForExistence(timeout: 10))
+        // 密码错了要说出来
+        app.buttons["登录"].tap(); sleep(1); shot(app, "login")
+        let n = app.textFields["账号"], p = app.secureTextFields["密码"]
+        n.tap(); n.typeText("林Test"); p.tap(); p.typeText("wrong-pass"); app.buttons["登录"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["账号或密码不对。"].waitForExistence(timeout: 20)); shot(app, "wrong")
+        p.tap(); p.typeText("pass-word-123") // 密码框重新点进去，一打字就会清掉原来的
+        let go = app.buttons.matching(NSPredicate(format: "label == %@", "登录")); go.element(boundBy: go.count - 1).tap()
+        XCTAssertTrue(app.buttons["退出登录"].waitForExistence(timeout: 20), "没登录上"); sleep(2); shot(app, "account")
+        app.buttons["关闭"].tap()
+        XCTAssertTrue(card(app, "网站上写的").waitForExistence(timeout: 10), "没收到网站上的稿子")
+        XCTAssertTrue(card(app, "local one").exists, "没登录时写的没有并进来"); sleep(2); shot(app, "merged")
+        // 退出以后看不到，再登录又回来
+        app.buttons["账号 林Test"].tap(); app.buttons["退出登录"].tap(); sleep(1); app.buttons.matching(identifier: "退出登录").allElementsBoundByIndex.last!.tap()
+        XCTAssertTrue(app.textFields["账号"].waitForExistence(timeout: 20)); app.buttons["关闭"].tap(); sleep(1)
+        XCTAssertFalse(card(app, "网站上写的").exists, "退出后还看得到"); XCTAssertFalse(card(app, "local one").exists)
+        shot(app, "out")
+    }
+}

@@ -113,6 +113,14 @@ struct SyncJournal: Codable {
         }
     }
 
+    /// 没登录时攒下的，登录以后归到账号里：都算还没上传
+    mutating func absorb(_ o: SyncJournal) {
+        for (id, r) in o.glyphs where glyphs[id].map({ $0.at < r.at }) ?? !r.isDeleted { var r = r; r.pending = true; glyphs[id] = r }
+        for (id, r) in o.off where off[id].map({ $0.at < r.at }) ?? !r.isDeleted { var r = r; r.pending = true; off[id] = r }
+        for (id, r) in o.hands where hands[id].map({ $0.at < r.at }) ?? !r.isDeleted { var r = r; r.pending = true; hands[id] = r }
+    }
+    var waiting: Bool { SyncKind.allCases.contains { !pending($0).isEmpty } }
+
     var userGlyphs: [UserGlyph] {
         glyphs.filter { !$0.value.isDeleted }.sorted { ($0.value.at, $0.key) < ($1.value.at, $1.key) }.compactMap { id, r in
             guard let c = r.c, !c.isEmpty, let s = r.s.map({ Data($0.utf8) }) else { return nil }
@@ -129,33 +137,56 @@ struct SyncJournal: Codable {
     var disabled: Set<String> { Set(off.filter { !$0.value.isDeleted }.keys) }
 }
 
-enum SyncFailure: Error { case password, busy, server, offline, address }
+enum SyncFailure: Error, Equatable { case signedOut, busy, server, offline, address, said(String) }
+
+/// 登录好的账号。token 是网站给的令牌，密码不留在手机上
+struct Account: Codable, Equatable { var uid, name: String; var admin: Bool; var token: String }
 
 /// 和网站通信
 struct SyncServer {
     let root: URL
-    private let auth: String
-
-    init?(address: String, password: String, allowPlain: Bool = false) {
+    init?(address: String, allowPlain: Bool = false) {
         var a = address.trimmingCharacters(in: .whitespacesAndNewlines)
         if !a.contains("://") { a = "https://" + a }
         guard let u = URL(string: a), let h = u.host, !h.isEmpty, u.scheme == "https" || allowPlain,
               let r = URL(string: "\(u.scheme!)://\(h)\(u.port.map { ":\($0)" } ?? "")/") else { return nil }
         root = r
-        auth = "Basic " + Data("me:\(password)".utf8).base64EncodedString()
     }
-    func request(_ path: String, put body: Data? = nil) -> URLRequest {
-        var q = URLRequest(url: root.appendingPathComponent("api/" + path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        q.setValue(auth, forHTTPHeaderField: "Authorization")
-        if let body { q.httpMethod = "PUT"; q.httpBody = body; q.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+    func request(_ method: String, _ path: String, token: String? = nil, body: Data? = nil) -> URLRequest {
+        var q = URLRequest(url: URL(string: "api/" + path, relativeTo: root)!.absoluteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
+        q.httpMethod = method; q.httpShouldHandleCookies = false
+        q.setValue("app", forHTTPHeaderField: "x-shouji")
+        if let token { q.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        if let body { q.httpBody = body; q.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         return q
     }
-    static func check(_ status: Int) throws {
+    static func check(_ status: Int, _ body: Data = Data()) throws {
+        struct Why: Decodable { let error: String }
         switch status {
         case 200..<300: return
-        case 401: throw SyncFailure.password
+        case 401: throw SyncFailure.signedOut
         case 429, 503: throw SyncFailure.busy
-        default: throw SyncFailure.server
+        default: if let w = try? JSONDecoder().decode(Why.self, from: body), w.error.contains(where: { $0 > "\u{2e80}" }) { throw SyncFailure.said(w.error) }; throw SyncFailure.server
         }
+    }
+
+    // MARK: 登录、注册
+    static func norm(_ name: String) -> String { name.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    /// 和网页一样：密码先算 60 万次再发出去，服务器看不到原文。管理员的密码是网站自己的，直接比对
+    func signIn(_ name: String, _ password: String, invite: String? = nil, derive: (_ password: String, _ salt: String) -> String?) -> URLRequest? {
+        let n = Self.norm(name)
+        var b = ["name": invite == nil ? n : name.trimmingCharacters(in: .whitespacesAndNewlines)]
+        if n == "admin", invite == nil { b["pass"] = password } else {
+            guard let k = derive(password.precomposedStringWithCompatibilityMapping, "shouji|" + n) else { return nil }
+            b["key"] = k
+        }
+        if let invite { b["code"] = invite }
+        return request("POST", invite == nil ? "login" : "register", body: try? JSONEncoder().encode(b))
+    }
+    static func signedIn(_ status: Int, _ d: Data) throws -> Account {
+        struct Why: Decodable { let error: String }
+        if status == 200, let a = try? JSONDecoder().decode(Account.self, from: d), a.token.count == 64, a.uid.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil { return a }
+        if let w = try? JSONDecoder().decode(Why.self, from: d) { throw SyncFailure.said(w.error) }
+        throw status == 503 || status == 429 ? SyncFailure.busy : .server
     }
 }

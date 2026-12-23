@@ -6,6 +6,8 @@ struct UserGlyph: Codable, Identifiable { var id: String; var c: String; var s: 
 struct GlyphLibrary {
     private(set) var glyphs: [String: [Glyph]] = [:]
     var disabled: Set<String> = []
+    /// 朋友的账号：没有“自己的笔迹”这一套，写过的字直接混进造出来的字迹里。和网页版一样
+    var mixed = false
     /// 内容变化时加一，排版缓存据此失效
     var version = 0
 

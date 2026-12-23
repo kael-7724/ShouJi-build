@@ -35,7 +35,9 @@ struct EditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(writing ? "" : draft.title)
         .toolbar { toolbar }
-        .renaming($renaming) { _, n in draft.name = n; studio.rename(id, n) }
+        .renaming($renaming) { _, n in draft.name = n; studio.rename(draft.id, n) }
+        .onChange(of: arranging) { _, on in studio.sync.hold = on; if !on { attach() } }
+        .onDisappear { if !arranging, studio.open?.id == draft.id { studio.open = nil } }
         .sheet(isPresented: $styling) {
             StyleSheet(style: $draft.style).presentationDetents([.height(565), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(565))).presentationDragIndicator(.visible).sheetGlass(scheme == .dark)
         }
@@ -56,6 +58,7 @@ struct EditorView: View {
         .onAppear {
             guard !loaded, let d = studio.draft(id) else { return }
             draft = d; loaded = true
+            attach()
             switch Stage.name {
             case "read": draft.text = Sample.text
             case "write": writing = true
@@ -82,6 +85,9 @@ struct EditorView: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: draft.style.seed)
     }
+
+    /// 别的设备改了这份，直接换成新的；编号换了也跟着换
+    private func attach() { studio.open = OpenDraft(draft.id, load: { draft = $0 }, move: { draft.id = $0 }) }
 
     // MARK: 看
     private var reader: some View {

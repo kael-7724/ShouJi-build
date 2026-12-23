@@ -39,7 +39,7 @@ struct HandSheet: View {
     private var mine: some View {
         VStack(alignment: .leading, spacing: 14) {
             row {
-                card("我的笔迹", on: style.hand == nil) { style.wear(nil) } sample: { InkLabel(text: "永", em: 34).environment(\.inkHand, nil) }
+                if studio.own { card("我的笔迹", on: style.hand == nil) { style.wear(nil) } sample: { InkLabel(text: "永", em: 34).environment(\.inkHand, nil) } }
                 ForEach(studio.hands) { h in
                     card(h.name.isEmpty ? "没取名" : h.name, on: style.hand != nil && style.handID == h.id) { style.wear(h.hand, touch: h.touch, id: h.id, name: h.name) } sample: { InkLabel(text: "永", em: 34).environment(\.inkHand, h.hand) }
                 }

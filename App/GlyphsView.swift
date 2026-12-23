@@ -7,7 +7,6 @@ struct GlyphsView: View {
     @State private var query = ""
     @State private var open: Pick?
     @State private var pad: PadQueue?
-    @State private var syncing = false
     /// 所有文稿里用到的字，打开字库时扫一遍
     @State private var used: [String] = []
 
@@ -54,6 +53,7 @@ struct GlyphsView: View {
                                 grid(w, queue: w)
                             }
                         }
+                        if sections().isEmpty { Text("在下面输入一个字，就能亲手写它。写过的字会混进你的字迹里。").font(.system(size: 15)).foregroundStyle(Tone.quiet) }
                         ForEach(sections(), id: \.0) { name, chars in
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -75,13 +75,10 @@ struct GlyphsView: View {
                 ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭") }
                 let next = wanted.isEmpty ? left : wanted // 先写文稿里要用的，写完了再写清单里剩下的
                 if !next.isEmpty { ToolbarItem(placement: .primaryAction) { Button("接着写 \(next.count)") { pad = PadQueue(chars: next) }.monospacedDigit() } }
-                ToolbarItem(placement: .primaryAction) { Button { syncing = true } label: { Image(systemName: "arrow.triangle.2.circlepath") }.accessibilityLabel("和网站同步") }
             }
-            .sheet(isPresented: $syncing) { SyncView() }
             .onAppear {
                 var seen = Set<String>()
                 used = studio.drafts.sorted { $0.updated > $1.updated }.flatMap { Writer.used($0.text) }.filter { seen.insert($0).inserted }
-                if Stage.name == "sync" { syncing = true }
             }
             .sheet(item: $open) { GlyphDetail(char: $0.id) }
             .fullScreenCover(item: $pad) { PadView(queue: $0) }

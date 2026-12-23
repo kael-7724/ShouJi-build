@@ -7,6 +7,8 @@ struct HomeView: View {
     @State private var importing = false
     @State private var markHand: Hand?
     @State private var glyphs = false
+    @State private var account = false
+    @State private var greeting = false
     @State private var problem: String?
     @State private var renaming: Draft?
     @Namespace private var glassSpace
@@ -16,8 +18,11 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                WrittenMark(text: "手迹", hand: $markHand)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .center) {
+                    WrittenMark(text: "手迹", hand: $markHand)
+                    Spacer()
+                    RoundGlassButton(icon: studio.sync.account == nil || studio.sync.expired ? "person.crop.circle.badge.questionmark" : "person.crop.circle", label: studio.sync.account.map { "账号 \($0.name)" } ?? "登录", size: 50) { account = true }
+                }
                     .padding(.top, 28).padding(.bottom, 26)
                 if studio.drafts.isEmpty {
                     Text("点右下角的加号，写第一页。").foregroundStyle(Tone.quiet).frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +50,17 @@ struct HomeView: View {
         }
         .renaming($renaming) { studio.rename($0.id, $1) }
         .sheet(isPresented: $glyphs) { GlyphsView() }
+        .sheet(isPresented: $account) { AccountView() }
+        .fullScreenCover(isPresented: $greeting) { AccountView(welcome: true) }
+        .onChange(of: studio.drafts.map(\.id)) { _, ids in if let p = path.last, !ids.contains(p) { path = [] } }
+        .overlay(alignment: .top) {
+            if let n = studio.notice {
+                Text(n).font(.system(size: 15, weight: .medium)).foregroundStyle(Tone.onSolid).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 12).background(Tone.solid, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.horizontal, 24).padding(.top, 8).transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: n) { try? await Task.sleep(for: .seconds(4)); withAnimation { studio.notice = nil } }
+            }
+        }
+        .animation(.snappy, value: studio.notice)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .text]) { r in
             guard case .success(let u) = r else { return }
             let ok = u.startAccessingSecurityScopedResource()
@@ -54,8 +70,10 @@ struct HomeView: View {
         .alert("没有导入", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("好") {} } message: { Text(problem ?? "") }
         .onAppear {
             if markHand == nil { markHand = Hand.random(studio.bones)?.hand }
+            // 第一次打开，或者从旧版本升上来：先问要不要登录
+            if Stage.name == nil, studio.sync.account == nil, studio.sync.oldPassword == nil, !UserDefaults.standard.bool(forKey: "greeted") { UserDefaults.standard.set(true, forKey: "greeted"); greeting = true }
             guard let s = Stage.name, let d = studio.drafts.first else { return }
-            if s == "glyphs" || s == "sync" { glyphs = true } else if s != "home" { path = [d.id] }
+            if s == "sync" { account = true } else if s == "glyphs" { glyphs = true } else if s != "home" { path = [d.id] }
         }
     }
 

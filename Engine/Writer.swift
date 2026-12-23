@@ -157,7 +157,7 @@ final class Writer {
 
     // MARK: 单字
     func pick(_ c: String) -> Glyph? {
-        if style.hand != nil { return nil }
+        if style.hand != nil, !library.mixed { return nil }
         let L = library.usable(c)
         if L.isEmpty { return nil }
         return L[min(L.count - 1, Int(R() * Double(L.count)))]
