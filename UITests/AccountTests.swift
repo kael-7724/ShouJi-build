@@ -15,11 +15,13 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(card(app, "local one").waitForExistence(timeout: 10))
         // 密码错了要说出来
         app.buttons["登录"].tap(); sleep(1); shot(app, "login")
+        // 首页上也有一个“登录”，在这一页后面，要点前面这个
+        func go() { let b = app.buttons.matching(NSPredicate(format: "label == %@", "登录")); b.element(boundBy: b.count - 1).tap() }
         let n = app.textFields["账号"], p = app.secureTextFields["密码"]
-        n.tap(); n.typeText("林Test"); p.tap(); p.typeText("wrong-pass"); app.buttons["登录"].firstMatch.tap()
+        n.tap(); n.typeText("林Test"); p.tap(); p.typeText("wrong-pass"); go()
         XCTAssertTrue(app.staticTexts["账号或密码不对。"].waitForExistence(timeout: 20)); shot(app, "wrong")
         p.tap(); p.typeText("pass-word-123") // 密码框重新点进去，一打字就会清掉原来的
-        let go = app.buttons.matching(NSPredicate(format: "label == %@", "登录")); go.element(boundBy: go.count - 1).tap()
+        go()
         XCTAssertTrue(app.buttons["退出登录"].waitForExistence(timeout: 20), "没登录上"); sleep(2); shot(app, "account")
         app.buttons["关闭"].tap()
         XCTAssertTrue(card(app, "网站上写的").waitForExistence(timeout: 10), "没收到网站上的稿子")

@@ -21,7 +21,7 @@ struct HomeView: View {
                 HStack(alignment: .center) {
                     WrittenMark(text: "手迹", hand: $markHand)
                     Spacer()
-                    RoundGlassButton(icon: studio.sync.account == nil || studio.sync.expired ? "person.crop.circle.badge.questionmark" : "person.crop.circle", label: studio.sync.account.map { "账号 \($0.name)" } ?? "登录", size: 50) { account = true }
+                    RoundGlassButton(icon: "person", label: studio.sync.account.map { "账号 \($0.name)" } ?? "登录", size: 50) { account = true }
                 }
                     .padding(.top, 28).padding(.bottom, 26)
                 if studio.drafts.isEmpty {
