@@ -50,6 +50,8 @@ import SwiftUI
         return r
     }
     func settle(_ from: String) { if from != code { past.append(from); future = []; last = "" }; round += 1 }
+    /// 拖到一半不算了
+    func revert(_ from: String) { if from != code { code = from; redraw() } }
     func undo() { guard let c = past.popLast() else { return }; future.append(code); code = c; last = ""; redraw(); round += 1 }
     func redo() { guard let c = future.popLast() else { return }; past.append(code); code = c; last = ""; redraw(); round += 1 }
     func remove() { change(["t": "del"]); chosen = []; round += 1 }
@@ -65,6 +67,11 @@ struct PartsPane: View {
     let board: PartBoard
     @State private var view = View0()
     @State private var act = Act.none
+    /// 放大以后的视野。没有就是整张图摆在正中
+    @State private var near: View0?
+    @State private var pinch: (from: View0, mid: CGPoint, wide: Double)?
+    /// 刚才那一指之前选中的，第二指落下时还回去
+    @State private var before: [Int] = []
     @FocusState private var typing: Bool
 
     /// 画板坐标 → 屏幕：x*s+x0，y0-y*s
@@ -77,6 +84,12 @@ struct PartsPane: View {
                 .overlay(alignment: .bottomLeading) {
                     HStack(spacing: 0) { key("arrow.uturn.backward", "撤销", !board.past.isEmpty) { board.undo() }; key("arrow.uturn.forward", "重做", !board.future.isEmpty) { board.redo() } }
                         .padding(3).glass(Capsule(), interactive: false).padding(.leading, 28).padding(.bottom, 10)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let near, percent(near) != 100 {
+                        Button("\(percent(near))%") { self.near = nil }.font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Tone.ink).padding(.horizontal, 16).frame(height: 44)
+                            .buttonStyle(.plain).glass(Capsule()).padding(.trailing, 28).padding(.bottom, 13).accessibilityLabel("放大到 \(percent(near))%").accessibilityHint("回到整张图")
+                    }
                 }
             if !board.note.isEmpty { Text(board.note).font(.system(size: 14)).foregroundStyle(Tone.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24) }
             ScrollView { panel.padding(.horizontal, 24).padding(.bottom, 24) }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).frame(maxHeight: 330)
@@ -93,10 +106,30 @@ struct PartsPane: View {
         let s = min(46, (size.width - 48) / (w + 0.2), (size.height - 56) / (h + 0.2))
         return View0(s: s * f.zoom, x: (size.width - w * s) / 2 - f.x0 * s * f.zoom, y: (size.height - h * s) / 2 + f.y1 * s * f.zoom, size: size)
     }
+    private func percent(_ v: View0) -> Int { let s = fit(v.size).s; return s > 0 ? Int((v.s / s * 100).rounded()) : 100 }
+    /// mid 是两指中间，was 是它原来的位置，from 是原来的视野
+    private func zoomed(_ from: View0, _ k: Double, _ mid: CGPoint, _ was: CGPoint) -> View0 {
+        let base = fit(from.size), s = max(base.s, min(base.s * 12, from.s * k)), q = s / from.s, f = board.figure, z = max(f.zoom, 0.01)
+        var v = View0(s: s, x: mid.x - (was.x - from.x) * q, y: mid.y - (was.y - from.y) * q, size: from.size)
+        // 图至少留一角在眼前
+        let l = v.x + f.x0 * s, t = v.y - f.y1 * s
+        v.x += max(0, 70 - (l + f.box.w * s / z)) - max(0, l - (v.size.width - 70)); v.y += max(0, 70 - (t + f.drop * s / z)) - max(0, t - (v.size.height - 70))
+        return v
+    }
+    private func two(_ a: CGPoint, _ b: CGPoint, _ v: View0) {
+        let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), wide = max(20, hypot(a.x - b.x, a.y - b.y))
+        guard let p = pinch else {
+            // 第二指落下来就是要缩放，刚才那一下不算
+            if case .drag(let from, _, _, true) = act { board.revert(from) }
+            if case .none = act {} else if board.chosen != before { board.pick(before) }
+            act = .none; pinch = (v, mid, wide); return
+        }
+        near = zoomed(p.from, wide / p.wide, mid, p.mid)
+    }
     private var canvas: some View {
         GeometryReader { geo in
             let _ = board.code
-            let v = { if case .drag = act { return view }; return fit(geo.size) }()
+            let v = { if case .drag = act { return view }; return near ?? fit(geo.size) }()
             Canvas { g, _ in
                 let f = board.figure, k = v.s / max(f.zoom, 0.01), on = Set(board.chosen), ink = UIColor(hex: board.style.ink).cgColor, thin = k < 14 ? 0.2 : board.style.bold
                 guard !f.box.items.isEmpty else { return }
@@ -119,17 +152,25 @@ struct PartsPane: View {
                     if case .box(let a, let b) = act, a != b { let r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)); c.setFillColor(CGColor(gray: 0, alpha: 0.07)); c.fill(r); c.setStrokeColor(CGColor(gray: 0.04, alpha: 1)); c.setLineWidth(1.2); c.stroke(r) }
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { e in moved(e, v) }.onEnded { e in ended(e, v) })
-            .accessibilityElement().accessibilityLabel("图").accessibilityValue("选中 \(Set(board.parts.map(\.grp)).count) 部件 \(board.list.parts.count)")
+            .overlay(Fingers { e in
+                switch e {
+                case .one(let a, let b): moved(Reach(startLocation: a, location: b), v)
+                case .up(let a, let b): ended(Reach(startLocation: a, location: b), v)
+                case .two(let a, let b): two(a, b, v)
+                case .lift: pinch = nil
+                case .done: pinch = nil; if let n = near, n.s <= fit(n.size).s * 1.02 { near = nil }
+                }
+            })
+            .accessibilityElement().accessibilityLabel("图").accessibilityValue("选中 \(Set(board.parts.map(\.grp)).count) 部件 \(board.list.parts.count) 缩放 \(near.map(percent) ?? 100)")
         }
     }
     private func spot(_ p: CGPoint, _ v: View0) -> CGPoint { CGPoint(x: (p.x - v.x) / v.s, y: (v.y - p.y) / v.s) }
-    private func moved(_ e: DragGesture.Value, _ v: View0) {
-        let far = hypot(e.translation.width, e.translation.height)
+    private struct Reach { let startLocation: CGPoint, location: CGPoint }
+    private func moved(_ e: Reach, _ v: View0) {
+        let far = hypot(e.location.x - e.startLocation.x, e.location.y - e.startLocation.y)
         switch act {
         case .none:
-            typing = false
+            typing = false; before = board.chosen
             let p = spot(e.startLocation, v), m = 20 / v.s
             view = v
             if let o = board.one, o.pts.count > 1, !o.loop, let q = o.pts.min(by: { hypot($0.x - p.x, $0.y - p.y) < hypot($1.x - p.x, $1.y - p.y) }), hypot(q.x - p.x, q.y - p.y) < m * 1.2 { act = .drag(from: board.code, at: p, point: q, go: false); return }
@@ -143,12 +184,12 @@ struct PartsPane: View {
             drag(e, v, from, a, q)
         }
     }
-    private func drag(_ e: DragGesture.Value, _ v: View0, _ from: String, _ a: CGPoint, _ q: Part.Spot?) {
+    private func drag(_ e: Reach, _ v: View0, _ from: String, _ a: CGPoint, _ q: Part.Spot?) {
         let b = spot(e.location, v), dx = b.x - a.x, dy = b.y - a.y
         func snap(_ d: Double, _ o: Double?) -> Double { o.map { (($0 + d) * 10).rounded() / 10 - $0 } ?? (d * 10).rounded() / 10 }
         if let q { board.change(["t": "pt", "k": q.k, "d": [snap(dx, q.x), snap(dy, q.y)]], from: from) } else { board.change(["t": "move", "d": [snap(dx, nil), snap(dy, nil)], "at": [a.x, a.y]], from: from) }
     }
-    private func ended(_ e: DragGesture.Value, _ v: View0) {
+    private func ended(_ e: Reach, _ v: View0) {
         let a = act; act = .none
         switch a {
         case .none: return
@@ -200,7 +241,8 @@ struct PartsPane: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    private var middle: CGPoint { let f = board.figure; return CGPoint(x: f.x0 + f.box.w / max(f.zoom, 0.01) / 2, y: f.y1 - f.drop / max(f.zoom, 0.01) / 2) }
+    /// 新部件放在眼前的正中
+    private var middle: CGPoint { if let n = near { return spot(CGPoint(x: n.size.width / 2, y: n.size.height / 2), n) }; let f = board.figure; return CGPoint(x: f.x0 + f.box.w / max(f.zoom, 0.01) / 2, y: f.y1 - f.drop / max(f.zoom, 0.01) / 2) }
     private func flag(_ k: String, _ v: Any) { board.change(["t": "flag", "k": k, "v": v]) }
     private func row<C: View>(_ n: String, @ViewBuilder _ c: () -> C) -> some View { HStack(spacing: 12) { Text(n).font(.system(size: 15)).frame(width: 66, alignment: .leading); c(); Spacer(minLength: 0) } }
     private func pill(_ n: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Text(n).font(.system(size: 15, weight: .medium)).foregroundStyle(Tone.ink).padding(.horizontal, 16).frame(height: 44).background(Tone.sheet, in: Capsule()).contentShape(Capsule()) }.buttonStyle(.plain) }
@@ -224,5 +266,35 @@ private struct FieldBox: View {
             .onAppear { text = start; DispatchQueue.main.async { ready = true } }
             .onChange(of: text) { _, t in if ready, live, !number || Double(t) != nil { done(t) } }
             .onSubmit { if !live { done(text) } }
+    }
+}
+
+/// 一指选中、拖动，两指缩放、平移。用 UIKit 收触点，外面的下拉和滚动抢不走
+private struct Fingers: UIViewRepresentable {
+    enum Move { case one(CGPoint, CGPoint), up(CGPoint, CGPoint), two(CGPoint, CGPoint), lift, done }
+    let on: (Move) -> Void
+    func makeUIView(context: Context) -> Pad { Pad() }
+    func updateUIView(_ v: Pad, context: Context) { v.on = on }
+
+    final class Pad: UIView {
+        var on: ((Move) -> Void)?
+        private var down: [UITouch] = []
+        private var start = CGPoint.zero, pinching = false
+        override init(frame: CGRect) { super.init(frame: frame); backgroundColor = .clear; isMultipleTouchEnabled = true; addGestureRecognizer(Claim(target: nil, action: nil)) }
+        required init?(coder: NSCoder) { fatalError() }
+        private func two() { on?(.two(down[0].location(in: self), down[1].location(in: self))) }
+        override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
+            down += t.filter { !down.contains($0) }
+            if down.count > 1 { if !pinching || down.count == 2 { pinching = true; two() } } else if !pinching { start = down[0].location(in: self); on?(.one(start, start)) }
+        }
+        override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) {
+            if pinching { if down.count > 1 { two() } } else if let p = down.first { on?(.one(start, p.location(in: self))) }
+        }
+        private func gone(_ t: Set<UITouch>, _ ok: Bool) {
+            let last = down.first?.location(in: self) ?? start; down.removeAll { t.contains($0) }
+            if pinching { if down.isEmpty { pinching = false; on?(.done) } else { on?(.lift); if down.count > 1 { two() } } } else if down.isEmpty { on?(.up(start, ok ? last : start)) }
+        }
+        override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { gone(t, true) }
+        override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { gone(t, false) }
     }
 }

@@ -12,13 +12,7 @@ struct Draft: Codable, Identifiable, Equatable {
     var edits: Edits?
 
     var title: String { name ?? firstLine }
-    var firstLine: String {
-        for l in text.split(separator: "\n") {
-            let t = l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "$", with: "")
-            if !t.isEmpty, !t.hasPrefix("@"), !t.hasPrefix("`"), !t.hasPrefix("<") { return String(t.prefix(24)) }
-        }
-        return "空白页"
-    }
+    var firstLine: String { DraftSync.firstLine(text) }
     /// 文件名里不能出现的字符去掉
     var fileName: String {
         // 自己取的名字尽量原样保留，只去掉系统不认的

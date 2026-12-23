@@ -9,7 +9,7 @@ final class AccountTests: XCTestCase {
         let app = XCUIApplication(); app.launchArguments = ["-screen", "home", "-mock", "-AppleLanguages", "(zh-Hans)"]; app.launch()
         XCTAssertTrue(app.buttons["登录"].waitForExistence(timeout: 30))
         // 没登录时先写一份
-        app.buttons["新建"].tap(); app.buttons["空白页"].tap()
+        app.buttons["新建"].tap(); sleep(2); app.buttons["空白页"].tap() // 等菜单弹完，不然点不中
         let t = app.textViews.firstMatch; XCTAssertTrue(t.waitForExistence(timeout: 15)); t.typeText("local one"); sleep(1)
         app.buttons["完成"].tap(); sleep(1); app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(card(app, "local one").waitForExistence(timeout: 10))

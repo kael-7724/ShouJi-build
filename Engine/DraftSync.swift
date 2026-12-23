@@ -119,11 +119,19 @@ struct DraftBody: Codable, Equatable {
             }
         } while again && n < 5
     }
+    /// 标题：第一行字。图的代码整段跳过，只有图没有字就叫“一幅图”
     static func firstLine(_ text: String) -> String {
-        for l in text.split(separator: "\n") {
+        var end = "", any = false
+        for l in text.split(whereSeparator: \.isNewline) {
             let t = l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "$", with: "")
-            if !t.isEmpty, !t.hasPrefix("@"), !t.hasPrefix("`"), !t.hasPrefix("<") { return String(t.prefix(24)) }
+            if t.isEmpty { continue }
+            any = true
+            if !end.isEmpty { if end == "@" ? t == "@end" || t == "@完" : t.hasSuffix(end) { end = "" }; continue }
+            if t.hasPrefix("<svg") { if !t.hasSuffix("</svg>") { end = "</svg>" } }
+            else if ["```mermaid", "```svg", "```draw", "```xml"].contains(t) { end = "```" }
+            else if t.hasPrefix("@draw") || t.hasPrefix("@画图") { end = "@" }
+            else if !t.hasPrefix("@"), !t.hasPrefix("`"), !t.hasPrefix("<") { return String(t.prefix(24)) }
         }
-        return "空白页"
+        return any ? "一幅图" : "空白页"
     }
 }

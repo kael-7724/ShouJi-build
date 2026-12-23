@@ -56,6 +56,11 @@ final class SheetTests: XCTestCase {
         let now = code.value as? String ?? ""
         print("DESKTEST part \(old) -> \(now)"); XCTAssertTrue(now.contains("box (") && now != old, "代码没变：\(now)"); shot(app, "part-moved")
         app.buttons["撤销"].tap(); usleep(500_000); XCTAssertEqual(code.value as? String, old, "撤销没有用")
+        // 两指放大：部件和代码都不动，点一下数字回到整张图
+        let before = numbers(pic)["部件"]; pic.pinch(withScale: 2.5, velocity: 2); sleep(1); shot(app, "part-near")
+        let near = numbers(pic)["缩放"] ?? 0; print("DESKTEST part zoom \(numbers(pic))"); XCTAssertGreaterThan(near, 130, "没有放大"); XCTAssertEqual(numbers(pic)["部件"], before)
+        XCTAssertEqual(code.exists ? code.value as? String : old, old, "缩放时改到了图")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "放大到")).firstMatch.tap(); usleep(500_000); XCTAssertEqual(numbers(pic)["缩放"], 100)
         app.buttons["改好了"].tap(); sleep(2); shot(app, "part-done")
     }
 

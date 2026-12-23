@@ -144,7 +144,7 @@ private struct Pad: View {
 }
 
 /// 手指一落在写字区就占住手势，外面的下拉、滚动、返回都不能半路把笔画抢走
-private final class Claim: UIGestureRecognizer {
+final class Claim: UIGestureRecognizer {
     private var down = Set<UITouch>()
     override init(target: Any?, action: Selector?) { super.init(target: target, action: action); cancelsTouchesInView = false; delaysTouchesBegan = false; delaysTouchesEnded = false }
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent) { down.formUnion(t); if state == .possible { state = .began } }
