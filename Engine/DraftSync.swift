@@ -120,7 +120,7 @@ struct DraftBody: Codable, Equatable {
         } while again && n < 5
     }
     /// 标题：第一行字。图的代码整段跳过，只有图没有字就叫“一幅图”
-    static func firstLine(_ text: String) -> String {
+    nonisolated static func firstLine(_ text: String) -> String {
         var end = "", any = false
         for l in text.split(whereSeparator: \.isNewline) {
             let t = l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "$", with: "")
