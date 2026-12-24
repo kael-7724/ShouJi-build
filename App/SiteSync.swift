@@ -55,14 +55,15 @@ final class SiteSync {
     @ObservationIgnored private var later: Task<Void, Never>?
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var again = false
-    @ObservationIgnored private let session: URLSession = {
+    @ObservationIgnored private var session = SiteSync.connect()
+    private static func connect() -> URLSession {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForResource = 60 // 网很差时也别一直等
         #if DEBUG
         if Stage.mock { c.protocolClasses = [MockSite.self] }
         #endif
         return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
-    }()
+    }
     private static let address: String = {
         #if DEBUG
         let a = ProcessInfo.processInfo.arguments
@@ -125,7 +126,20 @@ final class SiteSync {
 
     // MARK: 账号
     private func send(_ q: URLRequest) async throws -> (Int, Data) {
-        do { let (d, r) = try await session.data(for: q); return ((r as? HTTPURLResponse)?.statusCode ?? 0, d) } catch { throw SyncFailure.offline }
+        do { let (d, r) = try await session.data(for: q); return ((r as? HTTPURLResponse)?.statusCode ?? 0, d) } catch { why = Self.reason(error); throw SyncFailure.offline }
+    }
+    /// 上一次连不上是为什么
+    @ObservationIgnored private var why = ""
+    private static func reason(_ e: Error) -> String {
+        let c = (e as? URLError)?.code ?? .unknown
+        return switch c {
+        case .notConnectedToInternet, .dataNotAllowed: "手机没有网，或者没允许“手迹”用网络"
+        case .timedOut: "等太久没有回应"
+        case .networkConnectionLost: "传到一半断了"
+        case .cannotFindHost, .dnsLookupFailed: "找不到网站地址"
+        case .secureConnectionFailed: "安全连接没建起来"
+        default: "代号 \((e as NSError).code)"
+        }
     }
     func signIn(_ name: String, _ password: String, invite: String?) async throws -> Account {
         guard let s = Self.server else { throw SyncFailure.address }
@@ -153,12 +167,27 @@ final class SiteSync {
         guard account != nil, !expired, !hold else { return }
         let t = Task { await once() }
         running = t; await t.value; running = nil
-        if again { again = false; await run() }
+        // 失败了就停一停，让人看清原因；半分钟后会自动再试
+        if again { again = false; if case .failed = state { return }; await run() }
     }
     private func call(_ a: Account, _ s: SyncServer, _ m: String, _ p: String, _ b: Data?) async throws -> (Int, Data) {
         // 传到一半换了账号，就停下，别把东西写到新账号里
         guard account == a else { throw CancellationError() }
-        let r = try await send(s.request(m, p, token: a.token, body: b))
+        // 断一次不算数：换条新连接再试，最多四次。同一份东西传两遍，网站会认出来
+        var q = s.request(m, p, token: a.token, body: b), n = 0, r = (0, Data())
+        while true {
+            q.timeoutInterval = n == 0 ? 12 : 20
+            let used = session
+            do { r = try await send(q); break } catch {
+                n += 1; guard account == a else { throw CancellationError() }
+                guard n < 4 else { throw error }
+                if session === used { session = Self.connect(); used.finishTasksAndInvalidate() }
+                if progress == nil { progress = "网络不稳，正在重试" }
+                try? await Task.sleep(for: .seconds(Double(n) * 0.8))
+                guard account == a else { throw CancellationError() }
+            }
+        }
+        if progress == "网络不稳，正在重试" { progress = nil }
         guard account == a else { throw CancellationError() }
         if r.0 == 401 { throw SyncFailure.signedOut }
         return r
@@ -184,7 +213,7 @@ final class SiteSync {
             store()
             let e = error as? SyncFailure ?? .server
             if e == .signedOut { expired = true }
-            state = .failed(Self.explain(e))
+            state = .failed(e == .offline ? "连不上网站：\(why)。过一会儿会自动再试。" : Self.explain(e))
         }
     }
     /// 几条一起传，传好一批存一次；中途断了，下次接着传剩下的
@@ -239,7 +268,11 @@ final class MockSite: URLProtocol {
         while true { let n = s.read(&b, maxLength: b.count); if n <= 0 { break }; d.append(b, count: n) }
         return d
     }
+    private static var count = 0
     override func startLoading() {
+        // 每五次断一次线
+        Self.lock.lock(); Self.count += 1; let cut = Self.count % 5 == 0 && request.url?.path.hasPrefix("/api/log") == false; Self.lock.unlock()
+        if cut { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
         Thread.sleep(forTimeInterval: 0.15)
         Self.lock.lock(); defer { Self.lock.unlock() }
         let u = request.url!, id = u.lastPathComponent, c = URLComponents(url: u, resolvingAgainstBaseURL: false), m = request.httpMethod ?? "GET"
