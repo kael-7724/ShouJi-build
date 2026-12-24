@@ -22,7 +22,10 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["账号或密码不对。"].waitForExistence(timeout: 20)); shot(app, "wrong")
         p.tap(); p.typeText("pass-word-123") // 密码框重新点进去，一打字就会清掉原来的
         go()
-        XCTAssertTrue(app.buttons["退出登录"].waitForExistence(timeout: 20), "没登录上"); sleep(2); shot(app, "account")
+        XCTAssertTrue(app.buttons["退出登录"].waitForExistence(timeout: 20), "没登录上")
+        // 手机里有 400 个以前传过的字，网站只缺 10 个：不该全部重传
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "已同步")).firstMatch.waitForExistence(timeout: 20), "同步太久"); shot(app, "account")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "补写的字", "400")).firstMatch.exists)
         app.buttons["关闭"].tap()
         XCTAssertTrue(card(app, "网站上写的").waitForExistence(timeout: 10), "没收到网站上的稿子")
         XCTAssertTrue(card(app, "local one").exists, "没登录时写的没有并进来"); sleep(2); shot(app, "merged")

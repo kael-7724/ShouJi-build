@@ -88,7 +88,7 @@ struct AccountView: View {
             Text(s.account?.name ?? "").font(.system(size: 22, weight: .semibold)).padding(.bottom, 6)
             VStack(spacing: 0) {
                 line("稿子", "\(studio.drafts.count) 份"); Divider().padding(.leading, 20)
-                line("补写的字", "\(s.journal.userGlyphs.count) 个"); Divider().padding(.leading, 20)
+                line("补写的字", "\(s.journal.glyphCount) 个"); Divider().padding(.leading, 20)
                 line("字迹", "\(s.journal.savedHands.count) 种")
             }
             .background(Tone.sheet, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -108,7 +108,7 @@ struct AccountView: View {
         Group {
             switch s.state {
             case .off: Text(" ")
-            case .working: HStack(spacing: 8) { ProgressView().controlSize(.small); Text("正在同步") }
+            case .working: HStack(spacing: 8) { ProgressView().controlSize(.small); Text(s.progress ?? "正在同步").monospacedDigit() }
             case .done(let d): Text("\(d.formatted(date: .omitted, time: .shortened)) 已同步。" + (s.forgetful ? "这台手机存不了登录，下次打开要重新登录。" : ""))
             case .failed(let m): Text(m).foregroundStyle(Tone.ink)
             }

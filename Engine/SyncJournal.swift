@@ -99,27 +99,32 @@ struct SyncJournal: Codable {
             struct List: Decodable { let docs: [Doc] }
             for d in try JSONDecoder().decode(List.self, from: data).docs {
                 guard let r = d.data.value else { continue }
-                if let o = hands[d.id], o.at >= r.at { continue }
-                hands[d.id] = r
+                // 网站上已经是这一条了，就不用再传
+                if let o = hands[d.id], o.at >= r.at { if o.at == r.at { hands[d.id]?.pending = nil }; continue }
+                hands[d.id] = r; hands[d.id]?.pending = nil
             }
             return
         }
         struct Doc: Decodable { let id: String; let data: RemoteRecord }
         struct List: Decodable { let docs: [Doc] }
+        var m = self[k]
         for d in try JSONDecoder().decode(List.self, from: data).docs {
             let r = d.data, at = r.at ?? 0
-            if let o = self[k][d.id], o.at >= at { continue }
-            self[k][d.id] = SyncRecord(at: at, del: r.del, c: r.c, s: r.s, v: r.v)
+            if let o = m[d.id], o.at >= at { if o.at == at { m[d.id]?.pending = nil }; continue }
+            m[d.id] = SyncRecord(at: at, del: r.del, c: r.c, s: r.s, v: r.v)
         }
+        self[k] = m
     }
 
-    /// 没登录时攒下的，登录以后归到账号里：都算还没上传
+    /// 没登录时攒下的，登录以后归到账号里。先都算还没上传，和网站核对以后（merge）已有的就不传了
     mutating func absorb(_ o: SyncJournal) {
         for (id, r) in o.glyphs where glyphs[id].map({ $0.at < r.at }) ?? !r.isDeleted { var r = r; r.pending = true; glyphs[id] = r }
         for (id, r) in o.off where off[id].map({ $0.at < r.at }) ?? !r.isDeleted { var r = r; r.pending = true; off[id] = r }
         for (id, r) in o.hands where hands[id].map({ $0.at < r.at }) ?? !r.isDeleted { var r = r; r.pending = true; hands[id] = r }
     }
-    var waiting: Bool { SyncKind.allCases.contains { !pending($0).isEmpty } }
+    var waiting: Bool { glyphs.values.contains { $0.pending == true } || off.values.contains { $0.pending == true } || hands.values.contains { $0.pending == true } }
+    /// 只数个数，不用把笔画都读出来
+    var glyphCount: Int { glyphs.values.reduce(0) { $0 + ($1.isDeleted || $1.c?.isEmpty ?? true ? 0 : 1) } }
 
     var userGlyphs: [UserGlyph] {
         glyphs.filter { !$0.value.isDeleted }.sorted { ($0.value.at, $0.key) < ($1.value.at, $1.key) }.compactMap { id, r in

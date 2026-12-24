@@ -38,6 +38,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 final class SiteSync {
     enum State: Equatable { case off, working, done(Date), failed(String) }
     private(set) var state: State = .off
+    /// 要传的多时，传到第几个了
+    private(set) var progress: String?
     private(set) var account: Account?
     /// 登录过期了：东西都还在，重新登录就接着传
     private(set) var expired = false
@@ -55,6 +57,7 @@ final class SiteSync {
     @ObservationIgnored private var again = false
     @ObservationIgnored private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForResource = 60 // 网很差时也别一直等
         #if DEBUG
         if Stage.mock { c.protocolClasses = [MockSite.self] }
         #endif
@@ -152,29 +155,29 @@ final class SiteSync {
         running = t; await t.value; running = nil
         if again { again = false; await run() }
     }
+    private func call(_ a: Account, _ s: SyncServer, _ m: String, _ p: String, _ b: Data?) async throws -> (Int, Data) {
+        // 传到一半换了账号，就停下，别把东西写到新账号里
+        guard account == a else { throw CancellationError() }
+        let r = try await send(s.request(m, p, token: a.token, body: b))
+        guard account == a else { throw CancellationError() }
+        if r.0 == 401 { throw SyncFailure.signedOut }
+        return r
+    }
     private func once() async {
         guard let a = account, let s = Self.server else { return }
-        state = .working
-        // 传到一半换了账号，就停下，别把东西写到新账号里
-        func call(_ m: String, _ p: String, _ b: Data?) async throws -> (Int, Data) {
-            guard account == a else { throw CancellationError() }
-            let r = try await send(s.request(m, p, token: a.token, body: b))
-            guard account == a else { throw CancellationError() }
-            if r.0 == 401 { throw SyncFailure.signedOut }
-            return r
-        }
+        state = .working; defer { progress = nil }
         do {
-            for k in SyncKind.allCases {
-                for p in journal.pending(k) {
-                    let (c, d) = try await call("PUT", "\(k.rawValue)/\(p.id)", p.body); try SyncServer.check(c, d)
-                    journal.confirm(k, p.id, at: p.at)
-                }
-                let (c, d) = try await call("GET", k.rawValue, nil); try SyncServer.check(c, d)
-                do { try journal.merge(k, d) } catch { throw SyncFailure.server }
-            }
-            store(); changed()
-            drafts.net = call
+            // 稿子最要紧，先传
+            drafts.net = { [unowned self] m, p, b in try await call(a, s, m, p, b) }
             try await drafts.run()
+            for k in SyncKind.allCases {
+                // 先看网站上有什么，已经有的就不再传
+                let (c, d) = try await call(a, s, "GET", k.rawValue, nil); try SyncServer.check(c, d)
+                do { try journal.merge(k, d) } catch { throw SyncFailure.server }
+                store(); changed()
+                try await upload(k, a, s)
+            }
+            store()
             state = .done(Date())
         } catch is CancellationError { state = .off } catch {
             guard account == a else { return }
@@ -182,6 +185,22 @@ final class SiteSync {
             let e = error as? SyncFailure ?? .server
             if e == .signedOut { expired = true }
             state = .failed(Self.explain(e))
+        }
+    }
+    /// 几条一起传，传好一批存一次；中途断了，下次接着传剩下的
+    private func upload(_ k: SyncKind, _ a: Account, _ s: SyncServer) async throws {
+        let all = journal.pending(k); var done = 0
+        while done < all.count {
+            if all.count > 5 { progress = "正在上传\(k == .hands ? "字迹" : "补写的字") \(done)/\(all.count)" }
+            let batch = all[done..<min(done + 6, all.count)]
+            try await withThrowingTaskGroup(of: Void.self) { g in
+                for p in batch { g.addTask { @MainActor in
+                    let (c, d) = try await self.call(a, s, "PUT", "\(k.rawValue)/\(p.id)", p.body); try SyncServer.check(c, d)
+                    self.journal.confirm(k, p.id, at: p.at)
+                } }
+                try await g.waitForAll()
+            }
+            done += batch.count; store()
         }
     }
     static func explain(_ e: SyncFailure) -> String {
@@ -201,10 +220,14 @@ final class MockSite: URLProtocol {
     private static let lock = NSLock()
     private static var clock = 1
     private static var docs: [String: (rev: Int, v: Data?)] = ["0b7e7d1e-0000-4000-8000-000000000001": (1, Data(#"{"v":1,"text":"网站上写的\n$x^2$","updated":1798000000000}"#.utf8))]
+    private static var glyphs: [String: Data] = [:]
     static func fresh() {
         Vault.write("account", nil); Vault.write("password", nil)
         for n in ["drafts", "acct", "sync.json", "ledger.json"] { try? FileManager.default.removeItem(at: URL.documentsDirectory.appending(path: n)) }
         UserDefaults.standard.set(false, forKey: "welcomed")
+        var j = SyncJournal(); for i in 1...400 { j.add(UserGlyph(id: "u\(i)", c: "一", s: [[0.1, 0.5, 1, 0.9, 0.5, 1]]), at: Double(i)) }
+        try? JSONEncoder().encode(j).write(to: URL.documentsDirectory.appending(path: "sync.json"))
+        for p in j.pending(.glyphs) where p.at <= 390 { glyphs[p.id] = p.body }
     }
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
@@ -217,6 +240,7 @@ final class MockSite: URLProtocol {
         return d
     }
     override func startLoading() {
+        Thread.sleep(forTimeInterval: 0.15)
         Self.lock.lock(); defer { Self.lock.unlock() }
         let u = request.url!, id = u.lastPathComponent, c = URLComponents(url: u, resolvingAgainstBaseURL: false), m = request.httpMethod ?? "GET"
         func n(_ k: String) -> Int { c?.queryItems?.first { $0.name == k }.flatMap { Int($0.value ?? "") } ?? 0 }
@@ -231,7 +255,9 @@ final class MockSite: URLProtocol {
         else if u.path.hasPrefix("/api/drafts/") {
             let v = m == "DELETE" ? nil : body()
             if let o = Self.docs[id], o.rev != n("base"), o.v != v { code = 409; out = "{\"doc\":\(doc(id, o))}" } else { Self.clock += 1; Self.docs[id] = (Self.clock, v); out = "{\"rev\":\(Self.clock)}" }
-        } else if m == "GET" { out = "{\"docs\":[]}" }
+        } else if u.path == "/api/glyphs" { out = "{\"docs\":[\(Self.glyphs.map { "{\"id\":\"\($0.key)\",\"data\":\(String(decoding: $0.value, as: UTF8.self))}" }.joined(separator: ","))]}" }
+        else if u.path.hasPrefix("/api/glyphs/") { Self.glyphs[id] = body() }
+        else if m == "GET" { out = "{\"docs\":[]}" }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: u, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(out.utf8)); client?.urlProtocolDidFinishLoading(self)
     }
