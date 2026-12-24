@@ -145,8 +145,15 @@ final class SiteSync {
         guard let s = Self.server else { throw SyncFailure.address }
         let made = await Task.detached(priority: .userInitiated) { s.signIn(name, password, invite: invite, derive: Vault.derive) }.value
         guard let q = made else { throw SyncFailure.server }
-        let (c, d) = try await send(q)
-        return try SyncServer.signedIn(c, d)
+        var n = 0
+        while true {
+            do { let (c, d) = try await send(q); return try SyncServer.signedIn(c, d) }
+            catch SyncFailure.offline {
+                // 登录断了可以再试；注册不行，免得注册两遍
+                n += 1; guard invite == nil, n < 3 else { throw SyncFailure.said("连不上网站：\(why)。") }
+                let used = session; session = Self.connect(); used.finishTasksAndInvalidate(); try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
     /// 换到这个账号的文件夹。nil 是没登录
     func enter(_ a: Account?) {
