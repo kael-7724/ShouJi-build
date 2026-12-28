@@ -22,18 +22,18 @@ jobs:
   journey:
     runs-on: xcode-27
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { mode: [light, dark] } }
+    strategy: { fail-fast: false, matrix: { include: [{ mode: light, name: phone, device: 'iPhone \d+ Pro' }, { mode: dark, name: phone-dark, device: 'iPhone \d+ Pro' }, { mode: light, name: pad, device: 'iPad Pro.*' }] } }
     steps:
       - uses: actions/checkout@v4
       - run: eval "$PICK_XCODE"; brew install xcodegen -q; xcodegen -q
       - name: Walk through the app
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[(r,x['name'],x['udid']) for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; c.sort(key=lambda a:(a[0],'Pro' in a[1] and 'Max' not in a[1])); print(c[-1][2]); print(c[-1],file=sys.stderr)")
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys,re; d=json.load(sys.stdin)['devices']; c=[([int(n) for n in re.findall(r'\\d+',r.split('iOS-')[1])],x['name'],x['udid']) for r,l in d.items() if 'iOS-' in r for x in l if re.fullmatch(sys.argv[1],x['name'])]; v=max(c); print(v[2]); print(v,file=sys.stderr)" '${{ matrix.device }}')
           xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b | tail -1; xcrun simctl ui $UDID appearance ${{ matrix.mode }}
           xcrun simctl status_bar $UDID override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
-          xcodebuild test -project CiDian.xcodeproj -scheme CiDian -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case|TEST" || true
+          xcodebuild test -project CiDian.xcodeproj -scheme CiDian -parallel-testing-enabled NO -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case|TEST" || true
           xcrun xcresulttool export attachments --path result.xcresult --output-path shots
           grep -q "TEST SUCCEEDED" test.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "journey-${{ matrix.mode }}", path: "shots\ntest.log" }
+        with: { name: "journey-${{ matrix.name }}", path: "shots\ntest.log" }

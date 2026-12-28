@@ -7,7 +7,8 @@ final class JourneyTests: XCTestCase {
     private func pause(_ seconds: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds)) }
     private func type(_ text: String) {
         let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 15), "没有搜索框"); field.tap(); pause(0.6)
+        if !field.waitForExistence(timeout: 5) { let button = app.buttons.matching(NSPredicate(format: "label IN {'搜索', 'Search'}")).firstMatch; if button.exists { button.tap(); pause(0.8) } }
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "没有搜索框"); field.tap(); pause(0.6)
         let clear = field.buttons.firstMatch; if clear.exists { clear.tap(); pause(0.4) }
         field.typeText(text); pause(1.2)
     }
