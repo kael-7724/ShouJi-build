@@ -93,7 +93,8 @@ struct Home: View {
 }
 
 struct WordRow: View {
-    var entry: Entry, sense: Sense?
+    var entry: Entry
+    var sense: Sense? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
