@@ -12,7 +12,7 @@ struct Home: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                Group { if query.trimmingCharacters(in: .whitespaces).isEmpty { front } else { results } }.column()
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { front } else { results }
             }
             .page().scrollDismissesKeyboard(.immediately)
             .navigationTitle("词典")
@@ -69,7 +69,7 @@ struct Home: View {
                 }
             }
         }
-        .foregroundStyle(Color.ink).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 40)
+        .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 40)
     }
     private func tab(_ index: Int) -> some View {
         Button { withAnimation(.snappy(duration: 0.25)) { shown = index }; Haptic.tap() } label: {
@@ -122,6 +122,6 @@ struct UnitScreen: View {
                 }
             }.padding(.horizontal, 20).padding(.bottom, 40).column()
         }
-        .page().navigationTitle("\(unit.book) \(unit.n)").navigationBarTitleDisplayMode(.inline)
+        .page().navigationTitle("\(unit.book) Unit \(unit.n)").navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -50,7 +50,7 @@ struct WordPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     ForEach(listing.u, id: \.self) { place in
-                        let name = "\(Unit.books[place[0]]) \(place[1])"
+                        let name = "\(Unit.books[place[0]]) Unit \(place[1])"
                         if linksUnits { NavigationLink(value: Route.unit(place[0] * 100 + place[1])) { chip(name) }.buttonStyle(PressStyle()) } else { chip(name) }
                     }
                     Text(listing.isUnseen ? "真题未考" : "真题 \(listing.countText) 次").font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.soft).padding(.leading, 4)
@@ -77,7 +77,7 @@ struct WordPage: View {
                 if let phrase = sense.phrase { Text((sense.part.isEmpty ? "" : sense.part + " ") + phrase).font(.serif(20, 600)) }
                 Text(sense.text.isEmpty ? sense.context : sense.text).font(.song(sense.phrase == nil ? 19 : 17)).lineSpacing(3)
                 if !sense.context.isEmpty, !sense.text.isEmpty { Text(sense.context).font(.song(14)).foregroundStyle(Color.soft).lineSpacing(3) }
-            }.opacity(strong ? 1 : 0.62).textSelection(.enabled)
+            }.foregroundStyle(strong ? Color.ink : Color.soft).textSelection(.enabled)
             Spacer(minLength: 14)
             if let amount = listing.amount(sense) { Text(amount).font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.soft) }
         }.accessibilityElement(children: .combine)
