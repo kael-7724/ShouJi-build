@@ -19,6 +19,8 @@ struct StudyScreen: View {
     @State private var width: CGFloat = 360
     @State private var importing = false
     @State private var clearing = false
+    /// Choosing which meanings to learn, word after word.
+    @State private var picking = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +28,7 @@ struct StudyScreen: View {
             sheet
         }
         .background(Color.paper.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) { if !rows.isEmpty { controls } }
+        .safeAreaInset(edge: .bottom) { if !rows.isEmpty, !picking { controls } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -36,6 +38,7 @@ struct StudyScreen: View {
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { pick(!picking) } label: { Image(systemName: picking ? "checkmark" : "checklist") }.disabled(rows.isEmpty).accessibilityLabel(picking ? "选好了" : "选意思")
                 Button { importing = true } label: { Image(systemName: "plus") }.accessibilityLabel("添加单词")
                 Menu {
                     Button("复制这些单词", systemImage: "doc.on.doc") { UIPasteboard.general.string = rows.map(\.title).joined(separator: "\n"); Haptic.tap() }.disabled(rows.isEmpty)
@@ -43,6 +46,7 @@ struct StudyScreen: View {
                 } label: { Image(systemName: "ellipsis") }.accessibilityLabel("更多")
             }
         }
+        .toolbarBackground(Color.paper, for: .navigationBar).toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $importing, onDismiss: { load(keeping: true) }) { ImportSheet(book: book).environment(shelf).tint(.ink).presentationBackground(Color.paper).presentationDragIndicator(.visible) }
         .confirmationDialog("清空全部 \(shelf.deck.forgotten.count) 个忘记标记？", isPresented: $clearing, titleVisibility: .visible) { Button("清空", role: .destructive) { withAnimation(.snappy) { shelf.deck.forgotten = [] }; if page < 0 { show(0) } } }
         .onAppear { if rows.isEmpty { load(); if rows.contains(where: { $0.id == left }) { top = left } } else { load(keeping: true) } }
@@ -56,8 +60,18 @@ struct StudyScreen: View {
         let cards = page < 0 ? shelf.deck.weak : shelf.deck.page(page)
         // Unmarking a word in the forgotten list leaves it in place until the list is opened again.
         if keeping, page < 0 { rows.removeAll { !shelf.owned.contains($0.id) }; return }
-        rows = cards.compactMap(book.card)
+        rows = cards.compactMap { book.card($0, pick: shelf.deck.picks[$0]) }
         if !keeping { peeked = []; top = rows.first?.id; turn += 1 }
+    }
+    /// Same place, other rows: their heights differ, so the sheet is laid out anew around the word at the top.
+    private func pick(_ on: Bool, at card: String? = nil) {
+        let here = card ?? top ?? rows.first?.id
+        withAnimation(.easeOut(duration: 0.2)) {
+            picking = on; peeked = []
+            rows = rows.compactMap { book.card($0.id, pick: shelf.deck.picks[$0.id]) }
+            turn += 1; top = here
+        }
+        Haptic.tap()
     }
     private func show(_ index: Int) { withAnimation(.easeOut(duration: 0.2)) { page = index; load() }; Haptic.tap() }
 
@@ -67,14 +81,18 @@ struct StudyScreen: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if picking { Text("点要背的意思，没选的就不显示；一个都不点，就照原来的显示").font(.system(size: 13)).lineSpacing(3).foregroundStyle(Color.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10) }
                     ForEach(rows) { card in
+                        if picking { PickRow(card: card, bits: book.bits(card.id)) } else {
                         SheetRow(card: card, isForgotten: shelf.deck.forgotten.contains(card.id), hidesWord: cover == .word && !peeked.contains(card.id), hidesMeaning: cover == .meaning && !peeked.contains(card.id), left: min(width, 720) * 0.4,
                                  mark: { mark(card) }, tap: { tap(card) })
                             .contextMenu {
                                 Button("朗读", systemImage: "speaker.wave.2") { shelf.speak(card.spoken) }
                                 Button("打开词条", systemImage: "book") { open(card.index) }
+                                Button("选意思", systemImage: "checklist") { pick(true, at: card.id) }
                                 Button("移出单词表", systemImage: "minus.circle", role: .destructive) { withAnimation(.snappy) { shelf.deck.remove(card.id); rows.removeAll { $0.id == card.id } } }
                             }
+                        }
                     }
                 }.scrollTargetLayout().column()
                 if page >= 0, page + 1 < shelf.deck.pages {
@@ -82,7 +100,7 @@ struct StudyScreen: View {
                         .buttonStyle(PressStyle()).padding(.vertical, 26).accessibilityIdentifier("next")
                 } else { Color.clear.frame(height: 40) }
             }
-            .scrollPosition(id: $top, anchor: .top).id(turn).transition(.opacity)
+            .scrollDismissesKeyboard(.immediately).scrollPosition(id: $top, anchor: .top).id(turn).transition(.opacity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
     }
@@ -133,6 +151,50 @@ struct StudyScreen: View {
             Text(name).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Color.paper : Color.ink).padding(.horizontal, 17).frame(height: 40).background(on ? Color.ink : .clear, in: Capsule())
         }.buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
+}
+
+/// A word with every meaning as something to tap, and room for the user's own.
+struct PickRow: View {
+    @Environment(Shelf.self) private var shelf
+    let card: Card, bits: [Bit]
+    @State private var writing = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+    var body: some View {
+        let pick = shelf.deck.picks[card.id] ?? Pick()
+        VStack(alignment: .leading, spacing: 10) {
+            Text(card.title).font(.serif(21, 600)).foregroundStyle(Color.ink)
+            Flow(spacing: 7) {
+                ForEach(Array(bits.enumerated()), id: \.element.id) { index, bit in
+                    if !bit.part.isEmpty, index == 0 || bits[index - 1].part != bit.part { Text(bit.part).font(.serif(16, 400)).foregroundStyle(Color.soft).frame(height: 36).padding(.leading, index == 0 ? 0 : 5) }
+                    chip(bit.text, on: pick.bits.contains(bit.id)) { shelf.deck.toggle(bit.id, for: card.id); Haptic.tap() }
+                }
+                if !writing {
+                    if pick.own.isEmpty {
+                        Button(action: write) { Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(Color.ink).frame(width: 44, height: 36).overlay(Capsule().strokeBorder(Color.line)) }.buttonStyle(PressStyle()).accessibilityLabel("自己写 \(card.title)")
+                    } else { chip(pick.own, on: true, action: write) }
+                }
+            }
+            if writing {
+                HStack(spacing: 10) {
+                    TextField("自己写意思", text: $draft).font(.song(16)).focused($focused).submitLabel(.done).onSubmit(keep).accessibilityIdentifier("own")
+                    Button(action: keep) { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40) }.buttonStyle(PressStyle()).accessibilityLabel("写好了")
+                }
+                .padding(.leading, 14).padding(.trailing, 4).frame(minHeight: 46).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.ink, lineWidth: 1))
+                .onChange(of: focused) { _, now in if !now { keep() } }
+            }
+        }
+        .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 20) }
+        .onDisappear { if writing { shelf.deck.write(draft, for: card.id) } }
+    }
+    private func chip(_ text: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(.song(16)).foregroundStyle(on ? Color.paper : Color.ink).multilineTextAlignment(.leading).padding(.horizontal, 13).padding(.vertical, 5).frame(minHeight: 36).background(on ? Color.ink : Color.tile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.buttonStyle(PressStyle()).accessibilityLabel("\(card.title) \(text)").accessibilityAddTraits(on ? .isSelected : [])
+    }
+    private func write() { draft = shelf.deck.picks[card.id]?.own ?? ""; withAnimation(.snappy(duration: 0.2)) { writing = true }; focused = true }
+    private func keep() { guard writing else { return }; shelf.deck.write(draft, for: card.id); withAnimation(.snappy(duration: 0.2)) { writing = false } }
 }
 
 struct SheetRow: View {

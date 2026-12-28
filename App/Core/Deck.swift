@@ -6,6 +6,29 @@ struct Deck: Codable, Equatable, Sendable {
     static let size = 100
     private(set) var cards: [String] = []
     var forgotten: Set<String> = []
+    /// The meanings chosen for a card; a card that is not here shows the usual ones.
+    private(set) var picks: [String: Pick] = [:]
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        cards = try box.decode([String].self, forKey: .cards)
+        forgotten = try box.decodeIfPresent(Set<String>.self, forKey: .forgotten) ?? []
+        picks = try box.decodeIfPresent([String: Pick].self, forKey: .picks) ?? [:]
+    }
+
+    /// Taps one meaning in or out.
+    mutating func toggle(_ bit: String, for card: String) {
+        var pick = picks[card] ?? Pick()
+        if pick.bits.remove(bit) == nil { pick.bits.insert(bit) }
+        picks[card] = pick.isEmpty ? nil : pick
+    }
+    /// The user's own wording, shown after the chosen meanings.
+    mutating func write(_ text: String, for card: String) {
+        var pick = picks[card] ?? Pick()
+        pick.own = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        picks[card] = pick.isEmpty ? nil : pick
+    }
 
     var pages: Int { (cards.count + Deck.size - 1) / Deck.size }
     func page(_ index: Int) -> [String] { index >= 0 && index < pages ? Array(cards[index * Deck.size..<min(cards.count, (index + 1) * Deck.size)]) : [] }
@@ -29,6 +52,27 @@ struct Deck: Codable, Equatable, Sendable {
         guard n < 100 else { return "第 \(n) 批" }
         let tens = n / 10, ones = n % 10
         return "第" + (tens > 1 ? digits[tens] : "") + (tens > 0 ? "十" : "") + (ones > 0 || tens == 0 ? digits[ones] : "") + "批"
+    }
+}
+
+/// What the user wants to learn of a word.
+struct Pick: Codable, Hashable, Sendable {
+    var bits: Set<String> = [], own = ""
+    var isEmpty: Bool { bits.isEmpty && own.isEmpty }
+}
+/// One meaning small enough to tap: "识别，找出" is two of them.
+struct Bit: Hashable, Sendable, Identifiable {
+    var part: String, text: String, sense: Int
+    var id: String { part + "|" + text }
+
+    /// Cuts at commas, but not inside brackets.
+    static func cut(_ text: String) -> [String] {
+        var out: [String] = [], now = "", depth = 0
+        for character in text {
+            if "（(".contains(character) { depth += 1 } else if "）)".contains(character) { depth = max(0, depth - 1) }
+            if depth == 0, "，、；,;".contains(character) { out.append(now); now = "" } else { now.append(character) }
+        }
+        return (out + [now]).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }
 
@@ -67,6 +111,33 @@ extension Entry {
 
 extension Lexicon {
     static func phraseCard(_ phrase: String) -> String { "~" + plain(phrase) }
+
+    /// Every meaning of a card, in the order of the list.
+    func bits(_ id: String) -> [Bit] {
+        let senses: [Sense] = id.hasPrefix("~") ? (phraseUses[String(id.dropFirst())] ?? []).map(\.sense) : (index(of: id).map { place in
+            let all = entries[place].senses, plain = all.filter { $0.phrase == nil }
+            return plain.isEmpty ? all : plain // "conjunction" only lives in "in conjunction with"
+        } ?? [])
+        var seen: Set<String> = [], out: [Bit] = []
+        for (number, sense) in senses.enumerated() {
+            let pieces = sense.text.isEmpty ? ["（\(sense.context)）"] : Bit.cut(sense.text)
+            for text in pieces { let bit = Bit(part: sense.part, text: text, sense: number); if seen.insert(bit.id).inserted { out.append(bit) } }
+        }
+        return out
+    }
+    func card(_ id: String, pick: Pick?) -> Card? {
+        guard var card = card(id) else { return nil }
+        guard let pick, !pick.isEmpty else { return card }
+        var out = "", last: Bit?
+        for bit in bits(id) where pick.bits.contains(bit.id) {
+            if let last { out += bit.part == last.part ? (bit.sense == last.sense ? "，" : "；") : "  " }
+            if bit.part != last?.part, !bit.part.isEmpty { out += bit.part + " " }
+            out += bit.text; last = bit
+        }
+        if !pick.own.isEmpty { out += (out.isEmpty ? "" : "；") + pick.own }
+        if !out.isEmpty { card.meaning = out }
+        return card
+    }
 
     func card(_ id: String) -> Card? {
         if id.hasPrefix("~") {

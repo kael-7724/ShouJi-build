@@ -43,6 +43,13 @@ struct Unit: Codable, Hashable, Sendable, Identifiable {
     var book: String { Unit.books[b] }
     static let books = ["必考词", "基础词"]
 }
+/// Words that share a root, a prefix or a suffix.
+struct Family: Hashable, Sendable, Identifiable {
+    enum Kind: Int, CaseIterable, Sendable { case root, prefix, suffix
+        var name: String { switch self { case .root: "词根"; case .prefix: "前缀"; case .suffix: "后缀" } }
+    }
+    var id: Int, kind: Kind, form: String, meaning: String, words: [Int]
+}
 struct Hit: Hashable, Sendable, Identifiable {
     enum Kind: Int, Sendable { case exact, form, prefix, phrase, meaning, near }
     var index: Int, kind: Kind, sense: Sense?
@@ -50,7 +57,8 @@ struct Hit: Hashable, Sendable, Identifiable {
 }
 
 final class Lexicon: Sendable {
-    let entries: [Entry], units: [Unit]
+    let entries: [Entry], units: [Unit], families: [Family]
+    private let familiesOf: [Int: [Int]]
     private let lemmas: Lemmatizer
     private let exact: [String: [Int]]
     /// Every spelling in alphabetical order, for finding by the first letters.
@@ -61,7 +69,8 @@ final class Lexicon: Sendable {
     let phraseUses: [String: [(index: Int, sense: Sense)]]
 
     private struct File: Codable { var words: [Entry], units: [Unit] }
-    init(json: Data, lemmas: Lemmatizer) throws {
+    private struct Root: Codable { var k: Int, f: String, m: String, w: [String] }
+    init(json: Data, roots: Data? = nil, lemmas: Lemmatizer) throws {
         let file = try JSONDecoder().decode(File.self, from: json)
         entries = file.words; units = file.units; self.lemmas = lemmas
         var exact: [String: [Int]] = [:], spellings: [(key: String, index: Int)] = [], phrases: [(text: String, index: Int, sense: Sense)] = [], byWord: [String: Int] = [:]
@@ -74,9 +83,22 @@ final class Lexicon: Sendable {
         var uses: [String: [(index: Int, sense: Sense)]] = [:]
         for item in phrases { uses[String(item.text.dropFirst()), default: []].append((item.index, item.sense)) }
         phraseUses = uses.mapValues { $0.sorted { ($0.sense.n ?? 0, $1.index) > ($1.sense.n ?? 0, $0.index) } }
+        var families: [Family] = [], familiesOf: [Int: [Int]] = [:]
+        for root in try roots.map({ try JSONDecoder().decode([Root].self, from: $0) }) ?? [] {
+            let words = root.w.compactMap { byWord[$0] }
+            guard words.count > 1, let kind = Family.Kind(rawValue: root.k) else { continue }
+            for word in words { familiesOf[word, default: []].append(families.count) }
+            families.append(Family(id: families.count, kind: kind, form: root.f, meaning: root.m, words: words))
+        }
+        self.families = families; self.familiesOf = familiesOf
         self.exact = exact; self.spellings = spellings; self.phrases = phrases; self.byWord = byWord
     }
 
+    /// What a word is built from: prefix, root, suffix.
+    func parts(of index: Int) -> [Family] {
+        let order: [Family.Kind] = [.prefix, .root, .suffix]
+        return (familiesOf[index] ?? []).map { families[$0] }.sorted { (order.firstIndex(of: $0.kind)!, $0.id) < (order.firstIndex(of: $1.kind)!, $1.id) }
+    }
     func index(of word: String) -> Int? { byWord[word] }
     /// The word spelled this way; one whose name is just that comes before variants such as "stor(e)".
     func exactIndex(_ spelling: String) -> Int? { exact[spelling].flatMap { found in found.first { entries[$0].w.lowercased() == spelling } ?? found.first } }

@@ -21,10 +21,20 @@ struct CiDianApp: App {
 }
 
 enum Route: Hashable {
-    case unit(Int)
-    /// A word, and the unit it was opened from, if any: then the neighbours are a swipe away.
-    case word(Int, unit: Int?)
+    case list(Source)
+    /// A word, and the list it was opened from, if any: then the neighbours are a swipe away.
+    case word(Int, from: Source?)
     case study
     /// A word opened from the word sheet; it does not count as looked up.
     case card(Int)
+}
+/// Where a list of words comes from.
+enum Source: Hashable {
+    case unit(Int), family(Int)
+    func words(in book: Lexicon) -> [Int] {
+        switch self {
+        case .unit(let id): book.unit(id)?.w ?? []
+        case .family(let id): book.families.indices.contains(id) ? book.families[id].words : []
+        }
+    }
 }

@@ -15,7 +15,7 @@ import SwiftUI
         let loaded = await Task.detached(priority: .userInitiated) { () -> Lexicon? in
             func file(_ name: String, _ type: String) -> Data? { Bundle.main.url(forResource: name, withExtension: type).flatMap { try? Data(contentsOf: $0) } }
             guard let words = file("words", "json"), let lexicon = file("lexicon", "txt"), let exceptions = file("exceptions", "txt") else { return nil }
-            return try? Lexicon(json: words, lemmas: Lemmatizer(lexicon: String(decoding: lexicon, as: UTF8.self), exceptions: String(decoding: exceptions, as: UTF8.self)))
+            return try? Lexicon(json: words, roots: file("roots", "json"), lemmas: Lemmatizer(lexicon: String(decoding: lexicon, as: UTF8.self), exceptions: String(decoding: exceptions, as: UTF8.self)))
         }.value
         if let saved = DeckFile.load() { deck = saved; ready = true }
         else if let loaded, let url = Bundle.main.url(forResource: "batch", withExtension: "txt"), let first = try? String(contentsOf: url, encoding: .utf8) {

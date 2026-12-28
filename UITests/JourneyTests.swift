@@ -59,8 +59,9 @@ final class JourneyTests: XCTestCase {
         app.buttons["打乱全部单词"].tap(); pause(1); shot("27-shuffled"); XCTAssertNotEqual(first, marks()[0].label, "没有打乱"); XCTAssertTrue(app.buttons["忘了的词，3 个"].exists, "打乱后标记丢了")
         app.swipeUp(); app.swipeUp(); pause(1); shot("28-scrolled"); let place = app.staticTexts["place"].label; print("TEST-NOTE place", place); XCTAssertNotEqual(place, "1 / 100", "位置没有跟着变")
         app.terminate(); app.launch(); study(); pause(0.5); shot("29-resumed"); print("TEST-NOTE resumed", app.staticTexts["place"].label); XCTAssertNotEqual(app.staticTexts["place"].label, "1 / 100", "没有回到上次的位置"); XCTAssertTrue(app.buttons["忘了的词，3 个"].exists, "重开后标记丢了")
-        rows("label CONTAINS '，' AND NOT label BEGINSWITH '忘了'").tap(); pause(1.2); shot("30-open-word"); XCTAssertTrue(app.staticTexts["word"].firstMatch.exists, "点单词没有打开词条"); back()
-        XCTAssertNotEqual(app.staticTexts["place"].label, "1 / 100", "从词条回来位置丢了")
+        let stay = app.staticTexts["place"].label
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)).tap(); pause(1.2); shot("30-open-word"); XCTAssertTrue(app.staticTexts["word"].firstMatch.exists, "点单词没有打开词条"); back()
+        XCTAssertEqual(app.staticTexts["place"].label, stay, "从词条回来位置丢了")
     }
     func testB_Add() {
         start(); app.buttons["基础词"].tap(); pause(0.8); app.buttons["基础词 Unit 2，72 词"].tap(); pause(1); shot("31-unit")
@@ -71,5 +72,25 @@ final class JourneyTests: XCTestCase {
         let box = app.textViews["import"]; box.tap(); pause(0.5)
         box.typeText("1. abandon 放弃\n2. take place\nrelieve, zzzz, make\nWe received a service down there"); pause(1.5); shot("36-import-read"); app.swipeUp(); pause(0.8); shot("37-import-down")
         app.buttons["confirm"].tap(); pause(1.5); shot("38-after-import")
+    }
+
+    func testC_Pick() {
+        start(); study(); app.buttons["第一批"].tap(); pause(0.6)
+        let word = marks()[0].label.replacingOccurrences(of: "标记忘了 ", with: "").replacingOccurrences(of: "取消标记 ", with: "")
+        app.buttons["选意思"].tap(); pause(1); shot("40-pick")
+        let chips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word + " ")); let picked = chips.element(boundBy: 1).label.replacingOccurrences(of: word + " ", with: "")
+        chips.element(boundBy: 1).tap(); pause(0.5); shot("41-picked")
+        app.buttons["自己写 \(word)"].tap(); pause(0.8); app.textFields["own"].typeText("自己写的"); pause(0.5); shot("42-own"); app.buttons["写好了"].tap(); pause(0.6); shot("43-own-kept")
+        app.buttons["选好了"].tap(); pause(1); shot("44-after-pick")
+        let row = rows("label BEGINSWITH '\(word)，'"); print("TEST-NOTE picked", picked, "→", row.label); XCTAssertTrue(row.label.hasSuffix(picked + "；自己写的"), "单词表没有只显示选的意思：\(row.label)")
+        app.terminate(); app.launch(); study(); XCTAssertTrue(rows("label BEGINSWITH '\(word)，'").label.hasSuffix("自己写的"), "重开后选的意思丢了")
+    }
+    func testD_Roots() {
+        start(); app.buttons["词根"].tap(); pause(0.8); shot("50-roots"); app.buttons["前缀"].tap(); pause(0.6); shot("51-prefixes"); app.buttons["后缀"].tap(); pause(0.6); shot("52-suffixes")
+        app.buttons["词根"].tap(); pause(0.6)
+        let first = app.buttons.matching(NSPredicate(format: "label MATCHES '.*，.*，[0-9]+ 词'")).firstMatch; first.tap(); pause(1); shot("53-root-words")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25)).tap(); pause(1.2); shot("54-word-parts"); app.swipeUp(); pause(0.6); shot("55-word-parts-down")
+        XCTAssertTrue(app.staticTexts["词根词缀"].firstMatch.exists, "词条里没有词根词缀")
+        back(); back(); app.buttons["必考词"].tap(); pause(0.4)
     }
 }
