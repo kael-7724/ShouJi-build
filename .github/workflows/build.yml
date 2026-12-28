@@ -1,0 +1,39 @@
+name: Build IPA
+on:
+  push:
+  workflow_dispatch:
+env:
+  PICK_XCODE: XC=$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -1); sudo xcode-select -s "$XC"; xcodebuild -version
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: eval "$PICK_XCODE"; brew install xcodegen -q
+      - name: Build
+        run: |
+          xcodegen -q; set -o pipefail
+          xcodebuild -project CiDian.xcodeproj -scheme CiDian -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E "error:|warning: .*App/|BUILD" || (tail -40 build.log; exit 1)
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/CiDian.app Payload/ && zip -qry CiDian.ipa Payload && ls -la CiDian.ipa Payload/CiDian.app
+      - uses: actions/upload-artifact@v4
+        with: { name: CiDian-ipa, path: CiDian.ipa, if-no-files-found: error }
+  journey:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { mode: [light, dark] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: eval "$PICK_XCODE"; brew install xcodegen -q; xcodegen -q
+      - name: Walk through the app
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[(r,x['name'],x['udid']) for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; c.sort(key=lambda a:(a[0],'Pro' in a[1] and 'Max' not in a[1])); print(c[-1][2]); print(c[-1],file=sys.stderr)")
+          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b | tail -1; xcrun simctl ui $UDID appearance ${{ matrix.mode }}
+          xcrun simctl status_bar $UDID override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
+          xcodebuild test -project CiDian.xcodeproj -scheme CiDian -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case|TEST" || true
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots
+          grep -q "TEST SUCCEEDED" test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "journey-${{ matrix.mode }}", path: "shots\ntest.log" }
