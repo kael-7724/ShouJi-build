@@ -5,8 +5,6 @@ import SwiftUI
 @MainActor @Observable final class Shelf {
     private(set) var book: Lexicon?
     private(set) var recent: [String] = UserDefaults.standard.stringArray(forKey: "recent") ?? []
-    @ObservationIgnored private let voice = AVSpeechSynthesizer()
-    @ObservationIgnored private var speaker: AVSpeechSynthesisVoice?
 
     func open() async {
         guard book == nil else { return }
@@ -25,11 +23,25 @@ import SwiftUI
     }
     func forgetAll() { withAnimation(.snappy) { recent = [] }; UserDefaults.standard.removeObject(forKey: "recent") }
 
-    func speak(_ text: String) {
-        voice.stopSpeaking(at: .immediate)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .duckOthers)
-        if speaker == nil { speaker = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-US" }.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-US") }
-        let line = AVSpeechUtterance(string: text); line.voice = speaker; line.rate = 0.46
-        voice.speak(line)
+    func speak(_ text: String) { Voice.shared.say(text) }
+}
+
+/// Speaks on a queue of its own: asking the system for its voices can take seconds the first time, and must not hold up the screen.
+final class Voice: @unchecked Sendable {
+    static let shared = Voice()
+    private let queue = DispatchQueue(label: "cidian.voice", qos: .userInitiated)
+    private var synthesizer: AVSpeechSynthesizer?
+    private var speaker: AVSpeechSynthesisVoice?
+    func say(_ text: String) {
+        queue.async { [self] in
+            if synthesizer == nil {
+                synthesizer = AVSpeechSynthesizer()
+                speaker = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-US" }.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-US")
+                try? AVAudioSession.sharedInstance().setCategory(.playback, options: .duckOthers)
+            }
+            synthesizer?.stopSpeaking(at: .immediate)
+            let line = AVSpeechUtterance(string: text); line.voice = speaker; line.rate = 0.46
+            synthesizer?.speak(line)
+        }
     }
 }

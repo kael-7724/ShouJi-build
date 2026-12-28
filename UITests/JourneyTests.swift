@@ -21,7 +21,7 @@ final class JourneyTests: XCTestCase {
 
     private func start(_ word: String? = nil) { app.launch(); XCTAssertTrue(app.buttons["必考词"].waitForExistence(timeout: 30), "首页没有出来"); pause(1); if let word { type(word) } }
 
-    func test1Search() { start(); shot("01-home"); type("mak"); shot("02-search"); open("make"); shot("03-word"); app.buttons["朗读"].firstMatch.tap(); app.swipeUp(); pause(1); shot("04-word-phrases"); back(); shot("04-back") }
+    func test1Search() { start(); shot("01-home"); type("mak"); shot("02-search"); open("make"); shot("03-word"); app.buttons["朗读"].firstMatch.tap(); let asked = Date(); XCTAssertTrue(app.staticTexts["word"].firstMatch.exists); print("TEST-NOTE after speaking the screen answered in", Date().timeIntervalSince(asked)); app.swipeUp(); pause(1); shot("04-word-phrases"); back(); shot("04-back") }
     func test2Phrase() { start("took place"); shot("05-phrase") }
     func test3Chinese() { start("放弃"); shot("06-chinese") }
     func test4Near() { start("recieve"); shot("07-near") }
@@ -33,10 +33,10 @@ final class JourneyTests: XCTestCase {
         start(); XCTAssertTrue(app.staticTexts["最近查过"].exists, "没有最近查过"); shot("12-recent")
         app.buttons["基础词"].tap(); pause(0.8); shot("13-basic")
         app.buttons["基础词 Unit 1，75 词"].tap(); pause(1); shot("14-unit")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'march'")).firstMatch.tap(); pause(1.5); shot("15-pager")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'nearly'")).firstMatch.tap(); pause(1.5); shot("15-pager")
         let place = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '/ 75'")).firstMatch
         XCTAssertTrue(place.waitForExistence(timeout: 5), "没有显示第几个词"); let first = place.label
-        app.swipeLeft(); pause(1.5); shot("16-swiped"); XCTAssertNotEqual(first, place.label, "左右滑没有换词")
+        app.swipeLeft(); pause(1.5); shot("16-swiped"); app.swipeUp(); pause(0.8); shot("16-swiped-up");  XCTAssertNotEqual(first, place.label, "左右滑没有换词")
         back(); shot("17-back")
     }
 }

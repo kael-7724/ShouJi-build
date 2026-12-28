@@ -21,6 +21,8 @@ struct WordPager: View {
             }
         }
         .page().navigationBarTitleDisplayMode(.inline)
+        // Side by side pages would otherwise get a tinted bar above them.
+        .toolbarBackground(Color.paper, for: .navigationBar).toolbarBackground(unit == nil ? .automatic : .visible, for: .navigationBar)
         .toolbar { if unit != nil { ToolbarItem(placement: .principal) { Text("\(place + 1) / \(words.count)").font(.system(size: 14)).monospacedDigit().foregroundStyle(Color.soft) } } }
         .onAppear { if current == nil { current = start }; if unit == nil { shelf.remember(book.entries[start].word) } }
     }
