@@ -27,10 +27,10 @@ final class JourneyTests: XCTestCase {
         type("ferry"); open("ferry"); shot("11-added"); back()
         app.terminate(); app.launch(); XCTAssertTrue(app.staticTexts["最近查过"].waitForExistence(timeout: 15), "没有最近查过"); pause(1); shot("12-recent")
         app.buttons["基础词"].tap(); pause(0.8); shot("13-basic")
-        app.buttons["基础词 Unit 1，76 词"].tap(); pause(1); shot("14-unit")
+        app.buttons["基础词 Unit 1，75 词"].tap(); pause(1); shot("14-unit")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'march'")).firstMatch.tap(); pause(1); shot("15-pager")
-        let first = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '/ 76'")).firstMatch.label
+        let first = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '/ 75'")).firstMatch.label
         app.swipeLeft(); pause(1.2); shot("16-swiped")
-        XCTAssertNotEqual(first, app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '/ 76'")).firstMatch.label, "左右滑没有换词")
+        XCTAssertNotEqual(first, app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '/ 75'")).firstMatch.label, "左右滑没有换词")
     }
 }
