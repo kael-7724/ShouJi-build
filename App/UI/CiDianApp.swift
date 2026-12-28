@@ -24,4 +24,7 @@ enum Route: Hashable {
     case unit(Int)
     /// A word, and the unit it was opened from, if any: then the neighbours are a swipe away.
     case word(Int, unit: Int?)
+    case study
+    /// A word opened from the word sheet; it does not count as looked up.
+    case card(Int)
 }

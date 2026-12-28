@@ -1,0 +1,132 @@
+import Foundation
+
+/// All the words being learned, in one order, cut into batches of a hundred.
+/// A card is a word of the list ("make") or one of its phrases ("~make up").
+struct Deck: Codable, Equatable, Sendable {
+    static let size = 100
+    private(set) var cards: [String] = []
+    var forgotten: Set<String> = []
+
+    var pages: Int { (cards.count + Deck.size - 1) / Deck.size }
+    func page(_ index: Int) -> [String] { index >= 0 && index < pages ? Array(cards[index * Deck.size..<min(cards.count, (index + 1) * Deck.size)]) : [] }
+    /// The forgotten ones of every batch.
+    var weak: [String] { cards.filter(forgotten.contains) }
+
+    /// Adds what is not there yet, at the end; says how many that was.
+    @discardableResult mutating func add(_ more: [String]) -> Int {
+        var known = Set(cards)
+        let fresh = more.filter { known.insert($0).inserted }
+        cards += fresh
+        return fresh.count
+    }
+    mutating func remove(_ card: String) { cards.removeAll { $0 == card }; forgotten.remove(card) }
+    /// Every word gets a new random place across all batches. Marks stay.
+    mutating func shuffle() { cards.shuffle() }
+
+    /// 第一批, 第二批 … 第十二批
+    static func name(_ index: Int) -> String {
+        let n = index + 1, digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
+        guard n < 100 else { return "第 \(n) 批" }
+        let tens = n / 10, ones = n % 10
+        return "第" + (tens > 1 ? digits[tens] : "") + (tens > 0 ? "十" : "") + (ones > 0 || tens == 0 ? digits[ones] : "") + "批"
+    }
+}
+
+/// One line of the word sheet.
+struct Card: Hashable, Identifiable, Sendable {
+    var id: String, title: String, meaning: String, index: Int
+    var spoken: String
+}
+
+/// What a pasted text contains.
+struct Reading: Equatable, Sendable {
+    struct Item: Hashable, Sendable, Identifiable {
+        var id: String
+        /// Picked out of running text and only a basic word: offered, but not chosen by itself.
+        var isMinor: Bool
+    }
+    var found: [Item] = [], unknown: [String] = []
+}
+
+extension Entry {
+    /// The meanings worth learning, short enough for the sheet: the ones in bold, up to four, or topped up to three with rarer ones.
+    var recall: String {
+        let plain = g[0].s.filter { $0.phrase == nil }, key = plain.filter(\.isKey)
+        let chosen = key.count >= 3 ? Array(key.prefix(4)) : Array((key + plain.filter { !$0.isKey }).prefix(3))
+        guard !chosen.isEmpty else { return brief }
+        var out = "", part = "", seen: Set<String> = []
+        for sense in chosen {
+            let text = sense.text.isEmpty ? "（\(sense.context)）" : sense.text
+            guard seen.insert(sense.part + text).inserted else { continue }
+            if out.isEmpty || sense.part != part { out += (out.isEmpty ? "" : "  ") + (sense.part.isEmpty ? "" : sense.part + " ") + text } else { out += "；" + text }
+            part = sense.part
+        }
+        return out
+    }
+}
+
+extension Lexicon {
+    static func phraseCard(_ phrase: String) -> String { "~" + plain(phrase) }
+
+    func card(_ id: String) -> Card? {
+        if id.hasPrefix("~") {
+            guard let uses = phraseUses[String(id.dropFirst())], let first = uses.first else { return nil }
+            var seen: Set<String> = []
+            return Card(id: id, title: first.sense.phrase ?? "", meaning: uses.map(\.sense.text).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(4).joined(separator: "；"), index: first.index, spoken: first.sense.phrase ?? "")
+        }
+        guard let index = index(of: id) else { return nil }
+        return Card(id: id, title: entries[index].word, meaning: entries[index].recall, index: index, spoken: entries[index].spoken)
+    }
+
+    /// The card for exactly this word or phrase. With `forms`, "adolescents" gives "adolescent" and "took place" gives "take place".
+    func match(_ raw: String, forms: Bool) -> String? {
+        let text = Lexicon.plain(raw)
+        if let index = index(of: raw) ?? exactIndex(text) { return entries[index].word }
+        if phraseUses[text] != nil { return "~" + text }
+        guard forms else { return nil }
+        let words = text.split(separator: " ").map(String.init)
+        guard let first = words.first else { return nil }
+        for base in bases(first) where base != first {
+            if words.count == 1 { if let index = exactIndex(base) { return entries[index].word } }
+            else { let changed = ([base] + words.dropFirst()).joined(separator: " "); if phraseUses[changed] != nil { return "~" + changed } }
+        }
+        return nil
+    }
+
+    private static let labels = try! NSRegularExpression(pattern: #"(?<![A-Za-z])(n|v|vt|vi|adj|adv|a|ad|prep|pron|conj|num|aux|int|art|det)\s*\."#, options: .caseInsensitive)
+
+    /// Finds the words in anything pasted: a word per line, numbered lists, "word 意思" notes, or whole sentences.
+    func read(_ text: String) -> Reading {
+        var reading = Reading(), seen: Set<String> = [], missing: Set<String> = []
+        func add(_ card: String, minor: Bool = false) { if seen.insert(card).inserted { reading.found.append(.init(id: card, isMinor: minor)) } }
+        func miss(_ word: String) { let word = word.trimmingCharacters(in: CharacterSet(charactersIn: "' -")); if word.count > 1, missing.insert(word.lowercased()).inserted { reading.unknown.append(word) } }
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = String(raw).replacingOccurrences(of: "’", with: "'")
+            let whole = line.trimmingCharacters(in: CharacterSet.whitespaces.union(.decimalDigits).union(CharacterSet(charactersIn: ".、)）•·-*○☐")))
+            if let card = match(whole, forms: false) { add(card); continue }
+            let bare = Lexicon.labels.stringByReplacingMatches(in: line, range: NSRange(line.startIndex..., in: line), withTemplate: ";")
+            for run in bare.split(whereSeparator: { !Lexicon.isWordPart($0) }) {
+                let piece = run.trimmingCharacters(in: CharacterSet(charactersIn: " '-"))
+                guard !piece.isEmpty else { continue }
+                if let card = match(piece, forms: true) { add(card); continue }
+                let words = piece.split(separator: " ").map(String.init)
+                if words.count == 1 { miss(piece); continue }
+                var at = 0
+                while at < words.count {
+                    var taken = 0
+                    for length in stride(from: min(6, words.count - at), to: 1, by: -1) {
+                        if let card = match(words[at..<at + length].joined(separator: " "), forms: true), card.hasPrefix("~") || card.contains(" ") { add(card); taken = length; break }
+                    }
+                    if taken == 0 {
+                        taken = 1
+                        let word = words[at].hasSuffix("'s") ? String(words[at].dropLast(2)) : words[at]
+                        if let card = match(word, forms: true) { add(card, minor: index(of: card).map { entries[$0].isBasic } == true) } else { miss(word) }
+                    }
+                    at += taken
+                }
+            }
+        }
+        return reading
+    }
+    private static func isWordPart(_ character: Character) -> Bool { ("a"..."z").contains(character) || ("A"..."Z").contains(character) || character == " " || character == "'" || character == "-" || character == "\t" }
+}

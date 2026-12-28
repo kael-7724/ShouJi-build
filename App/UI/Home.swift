@@ -24,6 +24,8 @@ struct Home: View {
                 switch route {
                 case .unit(let id): if let unit = book.unit(id) { UnitScreen(book: book, unit: unit) }
                 case .word(let index, let unit): WordPager(book: book, unit: unit.flatMap(book.unit), start: index)
+                case .study: StudyScreen(book: book) { path.append(.card($0)) }
+                case .card(let index): WordPager(book: book, unit: nil, start: index, isLookup: false)
                 }
             }
         }
@@ -37,6 +39,17 @@ struct Home: View {
 
     private var front: some View {
         VStack(alignment: .leading, spacing: 30) {
+            NavigationLink(value: Route.study) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("背单词").font(.song(22))
+                        Text(shelf.deck.cards.isEmpty ? "还没有单词" : "\(shelf.deck.cards.count) 词 · \(shelf.deck.pages) 批" + (shelf.deck.forgotten.isEmpty ? "" : " · 忘了 \(shelf.deck.forgotten.count)")).font(.system(size: 13)).monospacedDigit().opacity(0.7)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundStyle(Color.paper).padding(.horizontal, 18).padding(.vertical, 16).background(Color.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }.buttonStyle(PressStyle()).accessibilityIdentifier("study")
             if !shelf.recent.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -112,16 +125,36 @@ struct WordRow: View {
 }
 
 struct UnitScreen: View {
+    @Environment(Shelf.self) private var shelf
     let book: Lexicon, unit: Unit
+    @State private var asking = false
+    private var fresh: [String] { unit.w.map { book.entries[$0].word }.filter { !shelf.owned.contains($0) } }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(unit.w, id: \.self) { index in
-                    NavigationLink(value: Route.word(index, unit: unit.id)) { WordRow(entry: book.entries[index]) }.buttonStyle(PressStyle())
+                    HStack(spacing: 0) {
+                        NavigationLink(value: Route.word(index, unit: unit.id)) { WordRow(entry: book.entries[index]) }.buttonStyle(PressStyle())
+                        AddButton(card: book.entries[index].word).padding(.leading, 4)
+                    }
                     Divider().overlay(Color.line)
                 }
-            }.padding(.horizontal, 20).padding(.bottom, 40).column()
+            }.padding(.leading, 20).padding(.trailing, 8).padding(.bottom, 40).column()
         }
         .page().navigationTitle("\(unit.book) Unit \(unit.n)").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("全部添加") { asking = true }.font(.system(size: 15)).disabled(fresh.isEmpty) } }
+        .confirmationDialog("把这个单元的 \(fresh.count) 个词都加进单词表？", isPresented: $asking, titleVisibility: .visible) { Button("添加 \(fresh.count) 个") { withAnimation(.snappy) { _ = shelf.deck.add(fresh) }; Haptic.tap() } } message: { Text("已经在表里的不会重复加") }
+    }
+}
+
+/// One tap puts a word on the sheet, another takes it off.
+struct AddButton: View {
+    @Environment(Shelf.self) private var shelf
+    let card: String
+    var body: some View {
+        let inside = shelf.owned.contains(card)
+        Button { if inside { shelf.deck.remove(card) } else { shelf.deck.add([card]) }; Haptic.tap() } label: {
+            Image(systemName: inside ? "checkmark" : "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(inside ? Color.soft : Color.ink).contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 48)
+        }.buttonStyle(PressStyle()).accessibilityLabel(inside ? "\(card) 已在单词表" : "添加 \(card)")
     }
 }

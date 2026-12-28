@@ -4,6 +4,7 @@ import SwiftUI
 struct WordPager: View {
     @Environment(Shelf.self) private var shelf
     let book: Lexicon, unit: Unit?, start: Int
+    var isLookup = true
     @State private var current: Int?
     private var words: [Int] { unit?.w ?? [start] }
     private var place: Int { words.firstIndex(of: current ?? start) ?? 0 }
@@ -23,8 +24,9 @@ struct WordPager: View {
         .page().navigationBarTitleDisplayMode(.inline)
         // Side by side pages would otherwise get a tinted bar above them.
         .toolbarBackground(Color.paper, for: .navigationBar).toolbarBackground(unit == nil ? .automatic : .visible, for: .navigationBar)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AddButton(card: book.entries[words[place]].word) } }
         .toolbar { if unit != nil { ToolbarItem(placement: .principal) { Text("\(place + 1) / \(words.count)").font(.system(size: 14)).monospacedDigit().foregroundStyle(Color.soft) } } }
-        .onAppear { if current == nil { current = start }; if unit == nil { shelf.remember(book.entries[start].word) } }
+        .onAppear { if current == nil { current = start }; if unit == nil, isLookup { shelf.remember(book.entries[start].word) } }
     }
 }
 

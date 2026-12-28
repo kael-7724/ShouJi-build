@@ -54,6 +54,16 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// Filled ink button, the one strong element on a screen.
+struct SolidButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.paper).frame(maxWidth: .infinity, minHeight: 50)
+            .background(Color.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .opacity(enabled ? 1 : 0.35).scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
 /// Wraps chips onto as many lines as they need.
 struct Flow: Layout {
     var spacing: CGFloat = 8

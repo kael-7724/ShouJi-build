@@ -33,6 +33,8 @@ struct Entry: Codable, Hashable, Sendable {
         if parts.isEmpty, let first = g[0].s.first { return first.text.isEmpty ? first.context : first.text }
         return parts.joined(separator: "；").trimmingCharacters(in: .whitespaces)
     }
+    /// Only in the basic half of the list.
+    var isBasic: Bool { g.allSatisfy { $0.u.allSatisfy { $0[0] == 1 } } }
     var amount: String { g[0].isUnseen ? "未考" : g[0].countText }
 }
 struct Unit: Codable, Hashable, Sendable, Identifiable {
@@ -55,6 +57,8 @@ final class Lexicon: Sendable {
     private let spellings: [(key: String, index: Int)]
     private let phrases: [(text: String, index: Int, sense: Sense)]
     private let byWord: [String: Int]
+    /// Every phrase with the words it stands under, the most frequent use first.
+    let phraseUses: [String: [(index: Int, sense: Sense)]]
 
     private struct File: Codable { var words: [Entry], units: [Unit] }
     init(json: Data, lemmas: Lemmatizer) throws {
@@ -67,10 +71,16 @@ final class Lexicon: Sendable {
             for sense in entry.senses { if let phrase = sense.phrase { phrases.append((" " + Lexicon.plain(phrase), index, sense)) } }
         }
         spellings.sort { ($0.key, $0.index) < ($1.key, $1.index) }
+        var uses: [String: [(index: Int, sense: Sense)]] = [:]
+        for item in phrases { uses[String(item.text.dropFirst()), default: []].append((item.index, item.sense)) }
+        phraseUses = uses.mapValues { $0.sorted { ($0.sense.n ?? 0, $1.index) > ($1.sense.n ?? 0, $0.index) } }
         self.exact = exact; self.spellings = spellings; self.phrases = phrases; self.byWord = byWord
     }
 
     func index(of word: String) -> Int? { byWord[word] }
+    /// The word spelled this way; one whose name is just that comes before variants such as "stor(e)".
+    func exactIndex(_ spelling: String) -> Int? { exact[spelling].flatMap { found in found.first { entries[$0].w.lowercased() == spelling } ?? found.first } }
+    func bases(_ word: String) -> [String] { lemmas.candidates(word) }
     func unit(_ id: Int) -> Unit? { units.first { $0.id == id } }
 
     static func plain(_ text: String) -> String {
