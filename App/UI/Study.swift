@@ -28,7 +28,7 @@ struct StudyScreen: View {
             sheet
         }
         .background(Color.paper.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) { if !rows.isEmpty, !picking { controls } }
+        .safeAreaInset(edge: .bottom) { if !rows.isEmpty { controls } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -38,7 +38,6 @@ struct StudyScreen: View {
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { pick(!picking) } label: { Image(systemName: picking ? "checkmark" : "checklist") }.disabled(rows.isEmpty).accessibilityLabel(picking ? "选好了" : "选意思")
                 Button { importing = true } label: { Image(systemName: "plus") }.accessibilityLabel("添加单词")
                 Menu {
                     Button("复制这些单词", systemImage: "doc.on.doc") { UIPasteboard.general.string = rows.map(\.title).joined(separator: "\n"); Haptic.tap() }.disabled(rows.isEmpty)
@@ -135,20 +134,25 @@ struct StudyScreen: View {
         }.buttonStyle(PressStyle()).id(index).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var controls: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 4) { toggle("盖住单词", .word); toggle("盖住意思", .meaning) }.padding(5).glass(Capsule())
-            Button {
-                withAnimation(.easeOut(duration: 0.25)) { shelf.deck.shuffle(); load() }
-                Haptic.tap()
-            } label: { Image(systemName: "shuffle").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.ink).symbolEffect(.bounce, value: turn).frame(width: 50, height: 50).glass(Circle(), interactive: true) }
-                .buttonStyle(PressStyle()).accessibilityLabel("打乱全部单词")
-        }.padding(.bottom, 8)
+    @ViewBuilder private var controls: some View {
+        if picking {
+            Button { pick(false) } label: { HStack(spacing: 7) { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)); Text("选好了").font(.system(size: 15, weight: .medium)) }.foregroundStyle(Color.ink).padding(.horizontal, 24).frame(height: 50).glass(Capsule(), interactive: true) }
+                .buttonStyle(PressStyle()).accessibilityLabel("选好了").padding(.bottom, 8)
+        } else {
+            HStack(spacing: 8) {
+                round("checklist", "选意思") { pick(true) }
+                HStack(spacing: 2) { toggle("盖住单词", .word); toggle("盖住意思", .meaning) }.padding(5).glass(Capsule())
+                round("shuffle", "打乱全部单词") { withAnimation(.easeOut(duration: 0.25)) { shelf.deck.shuffle(); load() }; Haptic.tap() }
+            }.padding(.bottom, 8)
+        }
+    }
+    private func round(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(Color.ink).frame(width: 50, height: 50).glass(Circle(), interactive: true) }.buttonStyle(PressStyle()).accessibilityLabel(name)
     }
     private func toggle(_ name: String, _ kind: Cover) -> some View {
         let on = cover == kind
         return Button { withAnimation(.easeOut(duration: 0.22)) { cover = on ? .none : kind; peeked = [] }; Haptic.tap() } label: {
-            Text(name).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Color.paper : Color.ink).padding(.horizontal, 17).frame(height: 40).background(on ? Color.ink : .clear, in: Capsule())
+            Text(name).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Color.paper : Color.ink).padding(.horizontal, 15).frame(height: 40).background(on ? Color.ink : .clear, in: Capsule())
         }.buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

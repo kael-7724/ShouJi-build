@@ -87,7 +87,7 @@ struct Home: View {
             ForEach(book.families.filter { $0.kind.rawValue == shown - 2 }) { family in
                 NavigationLink(value: Route.list(.family(family.id))) {
                     tile {
-                        Text(family.form).font(.serif(20, 600)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(family.brief).font(.serif(19, 600)).lineLimit(1).minimumScaleFactor(0.6)
                         HStack(spacing: 6) { Text(family.meaning).lineLimit(1); Spacer(minLength: 0); Text("\(family.words.count)").monospacedDigit() }.font(.system(size: 12)).foregroundStyle(Color.soft)
                     }
                 }.buttonStyle(PressStyle()).accessibilityLabel("\(family.form)，\(family.meaning)，\(family.words.count) 词")
