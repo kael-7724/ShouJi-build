@@ -94,8 +94,8 @@ struct Home: View {
                 let hidden = cover != .none && !peeked.contains(family.id)
                 Button { if hidden { _ = withAnimation(.easeOut(duration: 0.18)) { peeked.insert(family.id) } } else { path.append(.list(.family(family.id))) } } label: {
                     tile {
-                        Text(family.brief).font(.serif(19, 600)).lineLimit(1).minimumScaleFactor(0.6).modifier(Covered(on: hidden && cover == .english, fills: false))
-                        HStack(spacing: 6) { Text(family.meaning).lineLimit(1).modifier(Covered(on: hidden && cover == .chinese, fills: false)); Spacer(minLength: 0); Text("\(family.words.count)").monospacedDigit() }.font(.system(size: 12)).foregroundStyle(Color.soft)
+                        Text(family.brief).font(.serif(19, 600)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).modifier(Covered(on: hidden && cover == .english, fills: false))
+                        HStack(spacing: 6) { Text(family.meaning).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).modifier(Covered(on: hidden && cover == .chinese, fills: false)); Text("\(family.words.count)").monospacedDigit() }.font(.system(size: 12)).foregroundStyle(Color.soft)
                     }
                 }.buttonStyle(PressStyle()).accessibilityLabel(!hidden ? "\(family.form)，\(family.meaning)，\(family.words.count) 词" : cover == .english ? "英文盖住了，\(family.meaning)" : "\(family.form)，中文盖住了")
             }

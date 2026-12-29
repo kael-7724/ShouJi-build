@@ -12,7 +12,10 @@ def nodes():
 def find(what, seconds=20, end=False):
     until = time.time() + seconds
     while time.time() < until:
-        for t, d, b, c in nodes():
+        seen = nodes()
+        for t, d, b, c in seen: # the emulator's own launcher sometimes stalls and puts up a window
+            if t == 'Wait': adb('shell', 'input', 'tap', str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(2)
+        for t, d, b, c in seen:
             if what in (t, d) or (end and (t.endswith(what) or d.endswith(what))): return b
         time.sleep(0.7)
     shot('99-missing'); print([(t, d) for t, d, _, _ in nodes() if t or d][:60]); log(); sys.exit(f'not on screen: {what}')

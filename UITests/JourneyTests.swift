@@ -97,7 +97,7 @@ final class JourneyTests: XCTestCase {
 
     /// Hiding on the browsing pages, the core meanings and the examples.
     func testE_Cover() {
-        start(); app.buttons["必考词 Unit 1，67 词"].exists ? app.buttons["必考词 Unit 1，67 词"].tap() : app.buttons.matching(NSPredicate(format: "label BEGINSWITH '必考词 Unit 1，'")).firstMatch.tap(); pause(1)
+        start(); app.buttons["必考词"].tap(); pause(0.6); app.buttons["必考词 Unit 1，67 词"].exists ? app.buttons["必考词 Unit 1，67 词"].tap() : app.buttons.matching(NSPredicate(format: "label BEGINSWITH '必考词 Unit 1，'")).firstMatch.tap(); pause(1)
         app.buttons["盖住中文"].tap(); pause(0.6); shot("60-unit-chinese-covered"); let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'make'")).firstMatch; print("TEST-NOTE covered row", row.label); XCTAssertFalse(row.label.contains("位文，字"), "中文没有盖住")
         row.tap(); pause(0.5); shot("61-unit-peek"); XCTAssertFalse(app.staticTexts["word"].exists, "盖住时点一下应该是露出来，不是打开")
         app.buttons["盖住英文"].tap(); pause(0.6); shot("62-unit-english-covered"); app.buttons["盖住英文"].tap(); pause(0.4)
