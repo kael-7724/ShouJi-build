@@ -1,6 +1,6 @@
 name: Build IPA
 on:
-  push:
+  push: { paths-ignore: ['android/**', '.github/workflows/android.yml'] }
   workflow_dispatch:
 env:
   PICK_XCODE: XC=$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -1); sudo xcode-select -s "$XC"; xcodebuild -version
