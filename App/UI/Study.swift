@@ -3,12 +3,11 @@ import UIKit
 
 /// The word sheet: words on the left, meanings on the right, a hundred at a time.
 struct StudyScreen: View {
-    enum Cover: Int { case none, meaning, word }
     @Environment(Shelf.self) private var shelf
     let book: Lexicon, open: (Int) -> Void
     /// The batch on screen; -1 is everything forgotten.
     @AppStorage("study.page") private var page = 0
-    @AppStorage("study.cover") private var cover = Cover.none
+    @AppStorage("study.hide") private var cover = Cover.none
     /// The row at the top when the sheet was last left.
     @AppStorage("study.row") private var left = ""
     @State private var rows: [Card] = []
@@ -49,6 +48,7 @@ struct StudyScreen: View {
         .sheet(isPresented: $importing, onDismiss: { load(keeping: true) }) { ImportSheet(book: book).environment(shelf).tint(.ink).presentationBackground(Color.paper).presentationDragIndicator(.visible) }
         .confirmationDialog("清空全部 \(shelf.deck.forgotten.count) 个忘记标记？", isPresented: $clearing, titleVisibility: .visible) { Button("清空", role: .destructive) { withAnimation(.snappy) { shelf.deck.forgotten = [] }; if page < 0 { show(0) } } }
         .onAppear { if rows.isEmpty { load(); if rows.contains(where: { $0.id == left }) { top = left } } else { load(keeping: true) } }
+        .onChange(of: shelf.news) { arrived() }
         .onChange(of: top) { _, now in if let now { left = now } }
     }
 
@@ -61,6 +61,13 @@ struct StudyScreen: View {
         if keeping, page < 0 { rows.removeAll { !shelf.owned.contains($0.id) }; return }
         rows = cards.compactMap { book.card($0, pick: shelf.deck.picks[$0]) }
         if !keeping { peeked = []; top = rows.first?.id; turn += 1 }
+    }
+    /// Another device changed something. The word at the top stays there if it is still in this batch.
+    private func arrived() {
+        if page >= shelf.deck.pages { load(); return }
+        let next = (page < 0 ? rows.map(\.id).filter(shelf.owned.contains) : shelf.deck.page(page)).compactMap { book.card($0, pick: shelf.deck.picks[$0]) }
+        guard next != rows else { return }
+        let here = top; rows = next; peeked.formIntersection(next.map(\.id)); turn += 1; top = next.contains { $0.id == here } ? here : next.first?.id
     }
     /// Same place, other rows: their heights differ, so the sheet is laid out anew around the word at the top.
     private func pick(_ on: Bool, at card: String? = nil) {
@@ -82,8 +89,8 @@ struct StudyScreen: View {
                 LazyVStack(spacing: 0) {
                     if picking { Text("点要背的意思，没选的就不显示；一个都不点，就照原来的显示").font(.system(size: 13)).lineSpacing(3).foregroundStyle(Color.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10) }
                     ForEach(rows) { card in
-                        if picking { PickRow(card: card, bits: book.bits(card.id)) } else {
-                        SheetRow(card: card, isForgotten: shelf.deck.forgotten.contains(card.id), hidesWord: cover == .word && !peeked.contains(card.id), hidesMeaning: cover == .meaning && !peeked.contains(card.id), left: min(width, 720) * 0.4,
+                        if picking { PickRow(card: card, bits: book.bits(card.id)) { open(card.index) } } else {
+                        SheetRow(card: card, isForgotten: shelf.deck.forgotten.contains(card.id), hidesWord: cover == .english && !peeked.contains(card.id), hidesMeaning: cover == .chinese && !peeked.contains(card.id), left: min(width, 720) * 0.4,
                                  mark: { mark(card) }, tap: { tap(card) })
                             .contextMenu {
                                 Button("朗读", systemImage: "speaker.wave.2") { shelf.speak(card.spoken) }
@@ -141,7 +148,7 @@ struct StudyScreen: View {
         } else {
             HStack(spacing: 8) {
                 round("checklist", "选意思") { pick(true) }
-                HStack(spacing: 2) { toggle("盖住单词", .word); toggle("盖住意思", .meaning) }.padding(5).glass(Capsule())
+                HStack(spacing: 2) { toggle("盖住单词", .english); toggle("盖住意思", .chinese) }.padding(5).glass(Capsule())
                 round("shuffle", "打乱全部单词") { withAnimation(.easeOut(duration: 0.25)) { shelf.deck.shuffle(); load() }; Haptic.tap() }
             }.padding(.bottom, 8)
         }
@@ -160,14 +167,16 @@ struct StudyScreen: View {
 /// A word with every meaning as something to tap, and room for the user's own.
 struct PickRow: View {
     @Environment(Shelf.self) private var shelf
-    let card: Card, bits: [Bit]
+    let card: Card, bits: [Bit], open: () -> Void
     @State private var writing = false
     @State private var draft = ""
     @FocusState private var focused: Bool
     var body: some View {
         let pick = shelf.deck.picks[card.id] ?? Pick()
         VStack(alignment: .leading, spacing: 10) {
-            Text(card.title).font(.serif(21, 600)).foregroundStyle(Color.ink)
+            Button(action: open) {
+                HStack(spacing: 6) { Text(card.title).font(.serif(21, 600)).foregroundStyle(Color.ink).multilineTextAlignment(.leading); Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.soft); Spacer(minLength: 0) }.frame(minHeight: 34)
+            }.buttonStyle(PressStyle()).accessibilityLabel("\(card.title)，打开词条")
             Flow(spacing: 7) {
                 ForEach(Array(bits.enumerated()), id: \.element.id) { index, bit in
                     if !bit.part.isEmpty, index == 0 || bits[index - 1].part != bit.part { Text(bit.part).font(.serif(16, 400)).foregroundStyle(Color.soft).frame(height: 36).padding(.leading, index == 0 ? 0 : 5) }
@@ -222,15 +231,6 @@ struct SheetRow: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 16) }
     }
 }
-/// A solid strip over the text. It is as wide as the column, so its length gives nothing away.
-private struct Covered: ViewModifier {
-    var on: Bool
-    func body(content: Content) -> some View {
-        content.opacity(on ? 0 : 1).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.line).opacity(on ? 0.8 : 0) }
-    }
-}
-
 /// Paste anything; the words the dictionary knows can go onto the sheet.
 struct ImportSheet: View {
     @Environment(Shelf.self) private var shelf
@@ -298,7 +298,7 @@ struct ImportSheet: View {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 19, weight: .light)).foregroundStyle(on ? Color.ink : Color.soft)
                 Text(card?.title ?? "").font(.serif(18, 600)).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 8)
-                Text(card?.meaning ?? "").font(.song(13)).foregroundStyle(Color.soft).lineLimit(1)
+                Text(card.map { item.id.hasPrefix("~") ? $0.meaning : book.entries[$0.index].recall(parts: true) } ?? "").font(.song(13)).foregroundStyle(Color.soft).lineLimit(1)
             }.padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5) }
         }.buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }

@@ -4,7 +4,7 @@ options:
   deploymentTarget: { iOS: "17.0" }
   developmentLanguage: zh-Hans
 settings:
-  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "1.1", CURRENT_PROJECT_VERSION: "2" }
+  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "1.2", CURRENT_PROJECT_VERSION: "3" }
 targets:
   CiDian:
     type: application
@@ -23,7 +23,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        UIAppFonts: [Newsreader.ttf, GistHeadline.ttf, NotoSerifSC.ttf]
+        UIAppFonts: [Newsreader.ttf, GistHeadline.ttf, NotoSerifSC.ttf, NotoSerifSC-Bold.ttf]
         UILaunchScreen: { UIColorName: LaunchBackground }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

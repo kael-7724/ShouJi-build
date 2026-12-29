@@ -5,9 +5,26 @@ import SwiftUI
 @MainActor @Observable final class Shelf {
     private(set) var book: Lexicon?
     /// The words being learned.
-    var deck = Deck() { didSet { guard deck != oldValue else { return }; owned = Set(deck.cards); if ready { DeckFile.save(deck) } } }
+    var deck = Deck() {
+        didSet {
+            guard deck != oldValue else { return }
+            owned = Set(deck.cards)
+            guard !arriving, var next = ledger else { return }
+            next.journal.record(deck); next.dirty = true; ledger = next; sync.touch()
+        }
+    }
+    /// The same sheet with the time of every change; this is what is kept and synced.
+    private(set) var ledger: Ledger? { didSet { if let ledger, ledger != oldValue { DeckFile.save(ledger) } } }
+    /// Grows when something came in from another device.
+    private(set) var news = 0
+    let sync = Sync()
+    @ObservationIgnored private var arriving = false
+    @ObservationIgnored private var first: [String] = []
     private(set) var owned: Set<String> = []
-    @ObservationIgnored private var ready = false
+    /// Sentences for every meaning of a word; they arrive a moment after the words.
+    private(set) var samples: [String: [Sample?]] = [:]
+    /// What the meanings of each word grow out of.
+    private(set) var cores: [String: [Core]] = [:]
     private(set) var recent: [String] = UserDefaults.standard.stringArray(forKey: "recent") ?? []
 
     func open() async {
@@ -17,13 +34,28 @@ import SwiftUI
             guard let words = file("words", "json"), let lexicon = file("lexicon", "txt"), let exceptions = file("exceptions", "txt") else { return nil }
             return try? Lexicon(json: words, roots: file("roots", "json"), lemmas: Lemmatizer(lexicon: String(decoding: lexicon, as: UTF8.self), exceptions: String(decoding: exceptions, as: UTF8.self)))
         }.value
-        if let saved = DeckFile.load() { deck = saved; ready = true }
-        else if let loaded, let url = Bundle.main.url(forResource: "batch", withExtension: "txt"), let first = try? String(contentsOf: url, encoding: .utf8) {
-            ready = true
-            deck.add(first.split(whereSeparator: \.isNewline).compactMap { loaded.match(String($0), forms: false) })
-        } else { ready = true }
+        if let loaded, let url = Bundle.main.url(forResource: "batch", withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) {
+            var deck = Deck(); deck.add(text.split(whereSeparator: \.isNewline).compactMap { loaded.match(String($0), forms: false) }); first = deck.cards
+        }
+        if let saved = DeckFile.load() { keep(saved) }
+        else {
+            var fresh = Ledger(journal: Journal(start: first))
+            if let old = DeckFile.old() { fresh.journal.record(old) }
+            keep(fresh)
+        }
+        sync.shelf = self
+        cores = await Task.detached(priority: .userInitiated) { Bundle.main.url(forResource: "cores", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? Core.read($0) } ?? [:] }.value
         withAnimation(.easeOut(duration: 0.3)) { book = loaded }
+        samples = await Task.detached(priority: .userInitiated) { Bundle.main.url(forResource: "examples", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? Sample.read($0) } ?? [:] }.value
     }
+
+    private func keep(_ next: Ledger) {
+        ledger = next
+        let shown = next.journal.deck
+        if shown != deck { arriving = true; deck = shown; arriving = false; news += 1 }
+    }
+    func enter(_ uid: String) { if var next = ledger { next.enter(uid, start: first); keep(next) } }
+    func take(_ answer: Ledger.Answer, sent: Journal?) { if var next = ledger { next.take(answer, sent: sent); keep(next) } }
 
     func remember(_ word: String) {
         guard recent.first != word else { return }
@@ -36,19 +68,21 @@ import SwiftUI
 }
 
 enum DeckFile {
-    private static let url = URL.applicationSupportDirectory.appending(path: "deck.json")
+    private static let url = URL.applicationSupportDirectory.appending(path: "sheet.json")
     private static let queue = DispatchQueue(label: "cidian.deck", qos: .utility)
-    static func load() -> Deck? {
+    /// The sheet as version 1.1 kept it.
+    static func old() -> Deck? { (try? Data(contentsOf: .applicationSupportDirectory.appending(path: "deck.json"))).flatMap { try? JSONDecoder().decode(Deck.self, from: $0) } }
+    static func load() -> Ledger? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        if let deck = try? JSONDecoder().decode(Deck.self, from: data) { return deck }
+        if let ledger = try? JSONDecoder().decode(Ledger.self, from: data) { return ledger }
         // Never write over marks that could not be read.
         try? FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
         return nil
     }
-    static func save(_ deck: Deck) {
+    static func save(_ ledger: Ledger) {
         queue.async {
             try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(deck).write(to: url, options: .atomic)
+            try? JSONEncoder().encode(ledger).write(to: url, options: .atomic)
         }
     }
 }

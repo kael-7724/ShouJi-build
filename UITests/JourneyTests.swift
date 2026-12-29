@@ -78,6 +78,7 @@ final class JourneyTests: XCTestCase {
         start(); study(); app.buttons["第一批"].tap(); pause(0.6)
         let word = marks()[0].label.replacingOccurrences(of: "标记忘了 ", with: "").replacingOccurrences(of: "取消标记 ", with: "")
         app.buttons["选意思"].tap(); pause(1); shot("40-pick")
+        app.buttons["\(word)，打开词条"].tap(); pause(1.2); shot("40-pick-opened"); XCTAssertTrue(app.staticTexts["word"].firstMatch.exists, "选意思时点单词没有打开词条"); back(); XCTAssertTrue(app.buttons["选好了"].exists, "回来以后不在选意思了")
         let chips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word + " ")); let picked = chips.element(boundBy: 0).label.replacingOccurrences(of: word + " ", with: "")
         chips.element(boundBy: 0).tap(); pause(0.5); shot("41-picked")
         app.buttons["自己写 \(word)"].tap(); pause(0.8); app.textFields["own"].typeText("自己写的"); pause(0.5); shot("42-own"); app.buttons["写好了"].tap(); pause(0.6); shot("43-own-kept")
@@ -86,11 +87,33 @@ final class JourneyTests: XCTestCase {
         app.terminate(); app.launch(); study(); XCTAssertTrue(rows("label BEGINSWITH '\(word)，'").label.hasSuffix("自己写的"), "重开后选的意思丢了")
     }
     func testD_Roots() {
-        start(); app.buttons["词根"].tap(); pause(0.8); shot("50-roots"); app.buttons["前缀"].tap(); pause(0.6); shot("51-prefixes"); app.buttons["后缀"].tap(); pause(0.6); shot("52-suffixes")
+        start(); app.buttons["词根"].tap(); pause(0.8); shot("50-roots"); app.buttons["盖住中文"].tap(); pause(0.6); shot("50-roots-covered"); let tile = app.buttons.matching(NSPredicate(format: "label ENDSWITH '中文盖住了'")), covered = tile.count; tile.firstMatch.tap(); pause(0.5); XCTAssertLessThan(tile.count, covered, "点一下没有露出词根的意思"); app.buttons["盖住中文"].tap(); pause(0.4); app.buttons["前缀"].tap(); pause(0.6); shot("51-prefixes"); app.buttons["后缀"].tap(); pause(0.6); shot("52-suffixes")
         app.buttons["词根"].tap(); pause(0.6)
         let first = app.buttons.matching(NSPredicate(format: "label MATCHES '.*，.*，[0-9]+ 词'")).firstMatch; first.tap(); pause(1); shot("53-root-words")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25)).tap(); pause(1.2); shot("54-word-parts"); app.swipeUp(); pause(0.6); shot("55-word-parts-down")
         XCTAssertTrue(app.staticTexts["词根词缀"].firstMatch.exists, "词条里没有词根词缀")
         back(); back(); app.buttons["必考词"].tap(); pause(0.4)
+    }
+
+    /// Hiding on the browsing pages, the core meanings and the examples.
+    func testE_Cover() {
+        start(); app.buttons["必考词 Unit 1，67 词"].exists ? app.buttons["必考词 Unit 1，67 词"].tap() : app.buttons.matching(NSPredicate(format: "label BEGINSWITH '必考词 Unit 1，'")).firstMatch.tap(); pause(1)
+        app.buttons["盖住中文"].tap(); pause(0.6); shot("60-unit-chinese-covered"); let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'make'")).firstMatch; print("TEST-NOTE covered row", row.label); XCTAssertFalse(row.label.contains("位文，字"), "中文没有盖住")
+        row.tap(); pause(0.5); shot("61-unit-peek"); XCTAssertFalse(app.staticTexts["word"].exists, "盖住时点一下应该是露出来，不是打开")
+        app.buttons["盖住英文"].tap(); pause(0.6); shot("62-unit-english-covered"); app.buttons["盖住英文"].tap(); pause(0.4)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'make'")).firstMatch.tap(); pause(1.5); shot("63-word"); XCTAssertTrue(app.descendants(matching: .any)["core"].firstMatch.exists, "没有核心义")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2016 英语二'")).firstMatch.exists, "没有例句")
+        app.buttons["盖住中文"].firstMatch.tap(); pause(0.6); shot("64-word-chinese-covered"); app.buttons["盖住英文"].firstMatch.tap(); pause(0.6); shot("65-word-english-covered"); app.buttons["盖住英文"].firstMatch.tap(); pause(0.4); back(); back()
+        study(); shot("66-sheet-untouched"); XCTAssertFalse(rows("label ENDSWITH '意思盖住了'").exists, "单词表也被盖住了")
+    }
+    /// Signing in and syncing, against sites played on the device.
+    func testF_Sync() {
+        app.launchArguments = ["-pretend"]; start(); app.buttons["登录同步"].tap(); pause(1); shot("70-account")
+        let name = app.textFields["账号"], password = app.secureTextFields["密码"]; name.tap(); name.typeText("nobody"); password.tap(); password.typeText("wrong"); app.buttons["sign in"].tap()
+        XCTAssertTrue(app.staticTexts["账号或密码不对。"].waitForExistence(timeout: 20), "密码不对没有说"); shot("71-wrong")
+        name.tap(); name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "kael"); password.tap(); password.typeText("right"); app.buttons["sign in"].tap()
+        let done = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '已同步'")).firstMatch; XCTAssertTrue(done.waitForExistence(timeout: 20), "没有同步"); pause(0.5); shot("72-synced")
+        app.buttons["关闭"].tap(); pause(1); study(); shot("73-from-tablet"); XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '取消标记'")).firstMatch.exists, "平板上标记的词没有同步过来")
+        marks()[1].tap(); pause(3); back(); app.buttons["账号"].tap(); XCTAssertTrue(done.waitForExistence(timeout: 15), "标记以后没有同步"); shot("74-after-mark")
     }
 }

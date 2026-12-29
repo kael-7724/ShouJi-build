@@ -28,11 +28,13 @@ enum Face {
         ])
         return UIFont(descriptor: descriptor, size: size)
     }
+    static func songBold(_ size: CGFloat) -> UIFont { UIFont(name: "NotoSerifSC-Bold", size: size) ?? .boldSystemFont(ofSize: size) }
     static func song(_ size: CGFloat) -> UIFont { UIFont(name: "NotoSerifSC-Medium", size: size) ?? .systemFont(ofSize: size) }
 }
 extension Font {
     static func serif(_ size: CGFloat, _ weight: CGFloat = 500) -> Font { Font(Face.serif(size, weight: weight)) }
     static func headline(_ size: CGFloat, _ weight: CGFloat = 500) -> Font { Font(Face.headline(size, weight: weight)) }
+    static func songBold(_ size: CGFloat) -> Font { Font(Face.songBold(size)) }
     static func song(_ size: CGFloat) -> Font { Font(Face.song(size)) }
 }
 

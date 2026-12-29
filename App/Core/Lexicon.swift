@@ -26,12 +26,37 @@ struct Entry: Codable, Hashable, Sendable {
     var word: String { w }
     var spoken: String { q.first ?? w }
     var senses: [Sense] { g.flatMap(\.s) }
-    /// A one-line meaning for lists.
-    var brief: String {
-        var seen: Set<String> = [], parts: [String] = []
-        for sense in g[0].s where sense.phrase == nil && !sense.text.isEmpty && seen.insert(sense.text).inserted { parts.append(sense.part + " " + sense.text); if parts.count == 3 { break } }
-        if parts.isEmpty, let first = g[0].s.first { return first.text.isEmpty ? first.context : first.text }
-        return parts.joined(separator: "；").trimmingCharacters(in: .whitespaces)
+    /// The meanings that matter most: the ones the list prints in bold. A word the exam never used has none in bold,
+    /// so its most common ones stand in.
+    var key: [(part: String, text: String)] {
+        let plain = senses.filter { $0.phrase == nil }
+        var chosen = plain.filter(\.isKey)
+        if chosen.isEmpty { chosen = plain.filter { ($0.n ?? 0) >= 30 } }
+        if chosen.isEmpty { chosen = Array(plain.prefix(1)) }
+        if chosen.isEmpty { chosen = senses.filter(\.isKey) }
+        if chosen.isEmpty { chosen = Array(senses.prefix(1)) }
+        var out: [(part: String, text: String)] = []
+        for sense in chosen {
+            let label = sense.phrase ?? sense.part, text = sense.text.isEmpty ? sense.context : sense.text
+            guard !text.isEmpty else { continue }
+            if let at = out.firstIndex(where: { $0.part == label }) { if !out[at].text.components(separatedBy: "；").contains(text) { out[at].text += "；" + text } } else { out.append((label, text)) }
+        }
+        return out
+    }
+    /// The same on one line, for lists.
+    var brief: String { key.map { ($0.part.isEmpty ? "" : $0.part + " ") + $0.text }.joined(separator: "  ") }
+    /// What a core meaning gives rise to: "n. 地址  v. 处理，解决；对…讲话". Empty when the core says it all.
+    func branches(of core: Core) -> String {
+        let all = senses, chosen = core.senses.compactMap { all.indices.contains($0) ? all[$0] : nil }
+        if chosen.count == 1, chosen[0].text.contains(core.text) { return "" }
+        var out = "", part = "", seen: Set<String> = []
+        for sense in chosen {
+            let text = sense.text.isEmpty ? sense.context : sense.text
+            guard !text.isEmpty, seen.insert(sense.part + text).inserted else { continue }
+            if out.isEmpty || sense.part != part { out += (out.isEmpty ? "" : "  ") + (sense.part.isEmpty ? "" : sense.part + " ") + text } else { out += "；" + text }
+            part = sense.part
+        }
+        return out
     }
     /// Only in the basic half of the list.
     var isBasic: Bool { g.allSatisfy { $0.u.allSatisfy { $0[0] == 1 } } }
@@ -42,6 +67,24 @@ struct Unit: Codable, Hashable, Sendable, Identifiable {
     var id: Int { b * 100 + n }
     var book: String { Unit.books[b] }
     static let books = ["必考词", "基础词"]
+}
+/// One word or a short phrase that several meanings of a word grow out of: "对准某处" for 地址, 处理 and 对…讲话.
+struct Core: Hashable, Sendable {
+    var text: String, senses: [Int]
+    private struct Row: Decodable { var t: String, s: [Int] }
+    static func read(_ data: Data) throws -> [String: [Core]] { try JSONDecoder().decode([String: [Row]].self, from: data).mapValues { $0.map { Core(text: $0.t, senses: $0.s) } } }
+}
+/// A sentence that shows one meaning at work. The word and its Chinese sit between ** marks.
+struct Sample: Hashable, Sendable {
+    /// "2016 英语二"; empty when the sentence was written for this app because no paper uses the meaning.
+    var source: String, english: String, chinese: String
+    static func read(_ data: Data) throws -> [String: [Sample?]] {
+        try JSONDecoder().decode([String: [[String]]].self, from: data).mapValues { $0.map { $0.count == 3 ? Sample(source: $0[0], english: $0[1], chinese: $0[2]) : nil } }
+    }
+    /// Pieces of a marked text, with whether each is the marked part.
+    static func pieces(_ text: String) -> [(text: String, marked: Bool)] {
+        text.components(separatedBy: "**").enumerated().map { ($0.element, $0.offset % 2 == 1) }.filter { !$0.text.isEmpty }
+    }
 }
 /// Words that share a root, a prefix or a suffix.
 struct Family: Hashable, Sendable, Identifiable {

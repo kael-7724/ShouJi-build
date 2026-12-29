@@ -10,6 +10,7 @@ struct Deck: Codable, Equatable, Sendable {
     private(set) var picks: [String: Pick] = [:]
 
     init() {}
+    init(cards: [String], forgotten: Set<String>, picks: [String: Pick]) { self.cards = cards; self.forgotten = forgotten; self.picks = picks }
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         cards = try box.decode([String].self, forKey: .cards)
@@ -94,14 +95,16 @@ struct Reading: Equatable, Sendable {
 
 extension Entry {
     /// The meanings worth learning, short enough for the sheet: the ones in bold, up to four, or topped up to three with rarer ones.
-    var recall: String {
+    /// The sheet itself shows them without their parts of speech.
+    func recall(parts: Bool) -> String {
         let plain = g[0].s.filter { $0.phrase == nil }, key = plain.filter(\.isKey)
         let chosen = key.count >= 3 ? Array(key.prefix(4)) : Array((key + plain.filter { !$0.isKey }).prefix(3))
-        guard !chosen.isEmpty else { return brief }
+        guard !chosen.isEmpty else { return parts ? brief : self.key.map(\.text).joined(separator: "；") }
         var out = "", part = "", seen: Set<String> = []
         for sense in chosen {
             let text = sense.text.isEmpty ? "（\(sense.context)）" : sense.text
-            guard seen.insert(sense.part + text).inserted else { continue }
+            guard seen.insert((parts ? sense.part : "") + text).inserted else { continue }
+            guard parts else { out += (out.isEmpty ? "" : "；") + text; continue }
             if out.isEmpty || sense.part != part { out += (out.isEmpty ? "" : "  ") + (sense.part.isEmpty ? "" : sense.part + " ") + text } else { out += "；" + text }
             part = sense.part
         }
@@ -128,10 +131,9 @@ extension Lexicon {
     func card(_ id: String, pick: Pick?) -> Card? {
         guard var card = card(id) else { return nil }
         guard let pick, !pick.isEmpty else { return card }
-        var out = "", last: Bit?
-        for bit in bits(id) where pick.bits.contains(bit.id) {
-            if let last { out += bit.part == last.part ? (bit.sense == last.sense ? "，" : "；") : "  " }
-            if bit.part != last?.part, !bit.part.isEmpty { out += bit.part + " " }
+        var out = "", last: Bit?, seen: Set<String> = []
+        for bit in bits(id) where pick.bits.contains(bit.id) && seen.insert(bit.text).inserted {
+            if let last { out += bit.sense == last.sense ? "，" : "；" }
             out += bit.text; last = bit
         }
         if !pick.own.isEmpty { out += (out.isEmpty ? "" : "；") + pick.own }
@@ -146,7 +148,7 @@ extension Lexicon {
             return Card(id: id, title: first.sense.phrase ?? "", meaning: uses.map(\.sense.text).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(4).joined(separator: "；"), index: first.index, spoken: first.sense.phrase ?? "")
         }
         guard let index = index(of: id) else { return nil }
-        return Card(id: id, title: entries[index].word, meaning: entries[index].recall, index: index, spoken: entries[index].spoken)
+        return Card(id: id, title: entries[index].word, meaning: entries[index].recall(parts: false), index: index, spoken: entries[index].spoken)
     }
 
     /// The card for exactly this word or phrase. With `forms`, "adolescents" gives "adolescent" and "took place" gives "take place".

@@ -8,6 +8,10 @@ struct Home: View {
     @State private var hits: [Hit] = []
     @State private var answered = ""
     @AppStorage("shelf") private var shown = 0
+    @State private var showsAccount = false
+    /// Hides the roots or what they mean on their overview.
+    @AppStorage("family.cover") private var cover = Cover.none
+    @State private var peeked: Set<Int> = []
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -16,13 +20,15 @@ struct Home: View {
             }
             .page().scrollDismissesKeyboard(.immediately)
             .navigationTitle("词典")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showsAccount = true } label: { Image(systemName: shelf.sync.expired ? "person.badge.clock" : "person") }.accessibilityLabel(shelf.sync.account == nil ? "登录同步" : "账号") } }
+            .sheet(isPresented: $showsAccount) { AccountSheet().environment(shelf).tint(.ink).presentationBackground(Color.paper).presentationDragIndicator(.visible) }
             .searchable(text: $query, prompt: "单词、词组或中文")
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .onSubmit(of: .search) { if answered == query, let first = hits.first, first.kind == .exact || first.kind == .form { path.append(.word(first.index, from: nil)) } }
             .task(id: query) { await look() }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .list(let source): ListScreen(book: book, source: source)
+                case .list(let source): ListScreen(book: book, source: source) { path.append($0) }
                 case .word(let index, let source): WordPager(book: book, source: source, start: index)
                 case .study: StudyScreen(book: book) { path.append(.card($0)) }
                 case .card(let index): WordPager(book: book, source: nil, start: index, isLookup: false)
@@ -68,7 +74,7 @@ struct Home: View {
             }
             VStack(alignment: .leading, spacing: 16) {
                 ScrollView(.horizontal) { HStack(spacing: 20) { ForEach(0..<5, id: \.self, content: tab) }.padding(.horizontal, 20) }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal).padding(.horizontal, -20)
-                if shown < 2 { unitGrid } else { familyGrid }
+                if shown < 2 { unitGrid } else { CoverSwitch(cover: $cover).onChange(of: shown) { peeked = [] }; familyGrid }
             }
         }
         .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 40)
@@ -85,12 +91,13 @@ struct Home: View {
     private var familyGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 8)], spacing: 8) {
             ForEach(book.families.filter { $0.kind.rawValue == shown - 2 }) { family in
-                NavigationLink(value: Route.list(.family(family.id))) {
+                let hidden = cover != .none && !peeked.contains(family.id)
+                Button { if hidden { _ = withAnimation(.easeOut(duration: 0.18)) { peeked.insert(family.id) } } else { path.append(.list(.family(family.id))) } } label: {
                     tile {
-                        Text(family.brief).font(.serif(19, 600)).lineLimit(1).minimumScaleFactor(0.6)
-                        HStack(spacing: 6) { Text(family.meaning).lineLimit(1); Spacer(minLength: 0); Text("\(family.words.count)").monospacedDigit() }.font(.system(size: 12)).foregroundStyle(Color.soft)
+                        Text(family.brief).font(.serif(19, 600)).lineLimit(1).minimumScaleFactor(0.6).modifier(Covered(on: hidden && cover == .english, fills: false))
+                        HStack(spacing: 6) { Text(family.meaning).lineLimit(1).modifier(Covered(on: hidden && cover == .chinese, fills: false)); Spacer(minLength: 0); Text("\(family.words.count)").monospacedDigit() }.font(.system(size: 12)).foregroundStyle(Color.soft)
                     }
-                }.buttonStyle(PressStyle()).accessibilityLabel("\(family.form)，\(family.meaning)，\(family.words.count) 词")
+                }.buttonStyle(PressStyle()).accessibilityLabel(!hidden ? "\(family.form)，\(family.meaning)，\(family.words.count) 词" : cover == .english ? "英文盖住了，\(family.meaning)" : "\(family.form)，中文盖住了")
             }
         }
     }
@@ -122,11 +129,12 @@ struct Home: View {
 struct WordRow: View {
     var entry: Entry
     var sense: Sense? = nil
+    var hidesEnglish = false, hidesChinese = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.word).font(.serif(20, 600)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Text(line).font(.song(14)).foregroundStyle(Color.soft).lineLimit(1)
+                Text(entry.word).font(.serif(20, 600)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: hidesEnglish ? 130 : nil, alignment: .leading).modifier(Covered(on: hidesEnglish, fills: false))
+                Text(line).font(.song(14)).foregroundStyle(Color.soft).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).modifier(Covered(on: hidesChinese, fills: false))
             }
             Spacer(minLength: 0)
             Text(entry.amount).font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.soft)
@@ -141,8 +149,11 @@ struct WordRow: View {
 /// A unit of the list, or the words of one root.
 struct ListScreen: View {
     @Environment(Shelf.self) private var shelf
-    let book: Lexicon, source: Source
+    let book: Lexicon, source: Source, open: (Route) -> Void
     @State private var asking = false
+    /// Only this page's own hide-and-check; it has nothing to do with the words being learned.
+    @AppStorage("list.cover") private var cover = Cover.none
+    @State private var peeked: Set<Int> = []
     private var words: [Int] { source.words(in: book) }
     private var fresh: [String] { words.map { book.entries[$0].word }.filter { !shelf.owned.contains($0) } }
     private var title: (name: String, note: String?) {
@@ -157,7 +168,12 @@ struct ListScreen: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(words, id: \.self) { index in
                     HStack(spacing: 0) {
-                        NavigationLink(value: Route.word(index, from: source)) { WordRow(entry: book.entries[index]) }.buttonStyle(PressStyle())
+                        let hidden = cover != .none && !peeked.contains(index)
+                        Button {
+                            guard cover != .none else { open(.word(index, from: source)); return }
+                            withAnimation(.easeOut(duration: 0.18)) { if peeked.remove(index) == nil { peeked.insert(index) } }
+                        } label: { WordRow(entry: book.entries[index], hidesEnglish: hidden && cover == .english, hidesChinese: hidden && cover == .chinese) }.buttonStyle(PressStyle())
+                            .contextMenu { if cover != .none { Button("打开词条", systemImage: "book") { open(.word(index, from: source)) } }; Button("朗读", systemImage: "speaker.wave.2") { shelf.speak(book.entries[index].spoken) } }
                         AddButton(card: book.entries[index].word).padding(.leading, 4)
                     }
                     Divider().overlay(Color.line)
@@ -165,6 +181,7 @@ struct ListScreen: View {
             }.padding(.leading, 20).padding(.trailing, 8).padding(.bottom, 40).column()
         }
         .page().navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) { CoverBar(cover: $cover) }.onChange(of: cover) { peeked = [] }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
