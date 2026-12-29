@@ -116,7 +116,6 @@ struct Home: View {
         if hits.isEmpty { if answered == query { Nothing(symbol: "magnifyingglass", text: "没有找到") } }
         else {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if hits[0].kind == .near { Text("没有这个词，你要找的可能是").font(.system(size: 13)).foregroundStyle(Color.soft).padding(.bottom, 6) }
                 ForEach(hits) { hit in
                     NavigationLink(value: Route.word(hit.index, from: nil)) { WordRow(entry: book.entries[hit.index], sense: hit.sense) }.buttonStyle(PressStyle())
                     Divider().overlay(Color.line)
@@ -191,7 +190,7 @@ struct ListScreen: View {
             }
             ToolbarItem(placement: .topBarTrailing) { Button("全部添加") { asking = true }.font(.system(size: 15)).disabled(fresh.isEmpty) }
         }
-        .confirmationDialog("把这里的 \(fresh.count) 个词都加进单词表？", isPresented: $asking, titleVisibility: .visible) { Button("添加 \(fresh.count) 个") { withAnimation(.snappy) { _ = shelf.deck.add(fresh) }; Haptic.tap() } } message: { Text("已经在表里的不会重复加") }
+        .confirmationDialog("把这里的 \(fresh.count) 个词都加进单词表？", isPresented: $asking, titleVisibility: .visible) { Button("添加 \(fresh.count) 个") { withAnimation(.snappy) { _ = shelf.deck.add(fresh) }; Haptic.tap() } }
     }
 }
 

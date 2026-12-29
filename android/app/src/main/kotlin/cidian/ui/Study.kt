@@ -93,8 +93,7 @@ fun StudyScreen(shelf: Shelf, book: Lexicon) {
                     Box { IconButton(Icons.more, "更多") { menu = true }; Menu(menu, { menu = false }, listOf(Triple(Icons.copy, "复制这些单词") { shelf.copy(rows.joinToString("\n") { it.title }) }, Triple(Icons.trash, "清空忘记标记") { if (deck.forgotten.isNotEmpty()) clearing = true })) }
                 }
                 if (deck.cards.isNotEmpty()) Strip(deck, page, ::show)
-                if (picking) Txt("点要背的意思，没选的就不显示；一个都不点，就照原来的显示", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), size = 13f, color = Ink.soft)
-                if (rows.isEmpty()) Nothing(if (page < 0) Icons.check else Icons.pencil, if (page < 0) "没有忘了的词\n点单词左边的圆圈就能标记" else "还没有单词\n点右上角的加号添加")
+                if (rows.isEmpty()) Nothing(if (page < 0) Icons.check else Icons.pencil, if (page < 0) "没有忘了的词" else "还没有单词")
                 else LazyVerticalGrid(GridCells.Fixed(if (room.wide) 2 else 1), Modifier.fillMaxSize(), state, PaddingValues(horizontal = if (room.wide) 14.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     items(rows, { it.id }) { card ->
                         Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxWidth()) {
@@ -113,7 +112,7 @@ fun StudyScreen(shelf: Shelf, book: Lexicon) {
             if (picking) Row(Modifier.height(50.dp).press { Haptic.tap(); picking = false }.floating(CircleShape).padding(horizontal = 22.dp).semantics { contentDescription = "选好了" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(Icons.check, 18.dp); Txt("选好了", size = 15f, weight = 500) }
             else {
                 RoundButton(Icons.choose, "选意思") { Haptic.tap(); picking = true }
-                CoverBar(cover, english = "盖住单词", chinese = "盖住意思") { shelf.cover("study", it) }
+                CoverBar(cover, sheet = true) { shelf.cover("study", it) }
                 RoundButton(Icons.shuffle, "打乱全部单词") { Haptic.done(); shelf.row = ""; shelf.change { it.shuffled() }; turn++ }
             }
         }
@@ -155,7 +154,10 @@ private fun SheetRow(shelf: Shelf, card: Card, forgotten: Boolean, hideWord: Boo
 @Composable
 private fun PickRow(shelf: Shelf, card: Card, bits: List<Bit>) {
     val pick = shelf.deck.picks[card.id] ?: Pick(); var writing by remember { mutableStateOf(false) }; var draft by remember { mutableStateOf("") }; val focus = remember { FocusRequester() }
-    fun keep() { if (writing) { writing = false; shelf.change { it.write(draft, card.id) } } }
+    /** The user's own meaning being changed; null while writing a new one. */
+    var old by remember { mutableStateOf<String?>(null) }
+    fun keep() { if (writing) { writing = false; shelf.change { it.write(draft, card.id, old) } } }
+    fun write(word: String?) { keep(); old = word; draft = word.orEmpty(); writing = true }
     DisposableEffect(Unit) { onDispose { keep() } }
     Column(Modifier.widthIn(max = 720.dp)) {
         Rule(Modifier.padding(horizontal = 20.dp))
@@ -166,10 +168,10 @@ private fun PickRow(shelf: Shelf, card: Card, bits: List<Bit>) {
                     if (bit.part.isNotEmpty() && (i == 0 || bits[i - 1].part != bit.part)) Serif(bit.part, 16f, 400, Modifier.padding(start = if (i == 0) 0.dp else 5.dp), Ink.soft, 1)
                     PickChip(bit.text, "${card.title} ${bit.text}", bit.id in pick.bits) { Haptic.tap(); shelf.change { it.toggle(bit.id, card.id) } }
                 }
-                if (!writing) { val write = { draft = pick.own; writing = true }
-                    if (pick.own.isEmpty()) Box(Modifier.height(36.dp).width(46.dp).press(onClick = write).border(1.dp, Ink.line, CircleShape).semantics { contentDescription = "自己写 ${card.title}" }, Alignment.Center) { Glyph(Icons.pencil, 16.dp) } else PickChip(pick.own, "${card.title} ${pick.own}", true, write) }
+                for (word in pick.words) PickChip(word, "${card.title} $word", true) { write(word) }
+                Box(Modifier.height(36.dp).width(46.dp).press { write(null) }.border(1.dp, Ink.line, CircleShape).semantics { contentDescription = "自己写 ${card.title}" }, Alignment.Center) { Glyph(Icons.pencil, 16.dp) }
             }
-            if (writing) {
+            if (writing) androidx.compose.runtime.key(old) {
                 var had by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { focus.requestFocus() }
                 Field(draft, { draft = it }, "自己写意思", Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) had = true else if (had) keep() }, KeyboardOptions(imeAction = ImeAction.Done), KeyboardActions(onDone = { keep() }), text = style(16f, font = Face.song), trailing = { IconButton(Icons.check, "写好了", size = 38.dp) { keep() } })
             }
@@ -200,7 +202,6 @@ fun ImportScreen(shelf: Shelf, book: Lexicon) {
                 }; Rule() }
             }
             if (text.isNotBlank()) item { Column(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-                if (fresh.any { it.minor }) Txt("混在文字里的基础词默认不选，要的话点一下", size = 13f, color = Ink.soft)
                 if (old > 0) Txt("$old 个已经在单词表里", size = 13f, color = Ink.soft)
                 if (reading.unknown.isNotEmpty()) Txt("词典里没有 ${reading.unknown.size} 个：${reading.unknown.take(200).joinToString("、")}", size = 13f, color = Ink.soft, leading = 1.6f)
             } }

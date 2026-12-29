@@ -23,7 +23,7 @@ class CoreTest {
         assertEquals(listOf("第一批", "第二批", "第十批", "第十一批", "第二十批", "第二十一批"), listOf(0, 1, 9, 10, 19, 20).map(Deck::name))
         assertEquals(listOf("完成", "履行（任务、责任）"), Bit.cut("完成，履行（任务、责任）"))
         val card = cards.first { !it.startsWith("~") && book.bits(it).size > 1 }; val bit = book.bits(card)[1]; var d = deck.toggle(bit.id, card).write(" 自己写 ", card)
-        assertTrue(book.card(card, d.picks[card])!!.meaning.endsWith(bit.text + "；自己写")); d = d.toggle(bit.id, card).write("", card); assertTrue(d.picks.isEmpty())
+        assertTrue(book.card(card, d.picks[card])!!.meaning.endsWith(bit.text + "；自己写")); d = d.write("第二个;第三个", card); assertEquals(listOf("自己写", "第二个", "第三个"), d.picks[card]!!.words); d = d.write("改过", card, "第二个"); assertEquals("自己写；改过；第三个", d.picks[card]!!.own); for (w in d.picks[card]!!.words) d = d.write("", card, w); d = d.toggle(bit.id, card); assertTrue(d.picks.isEmpty())
     }
     @Test fun samples() {
         val file = File(root, "examples.json"); if (!file.exists()) return; val all = Sample.read(file.readText())

@@ -83,11 +83,10 @@ struct StudyScreen: View {
 
     @ViewBuilder private var sheet: some View {
         if rows.isEmpty {
-            ScrollView { Nothing(symbol: page < 0 ? "circle" : "square.and.pencil", text: page < 0 ? "没有忘了的词\n点单词左边的圆圈就能标记" : "还没有单词\n点右上角的加号添加") }
+            ScrollView { Nothing(symbol: page < 0 ? "circle" : "square.and.pencil", text: page < 0 ? "没有忘了的词" : "还没有单词") }
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if picking { Text("点要背的意思，没选的就不显示；一个都不点，就照原来的显示").font(.system(size: 13)).lineSpacing(3).foregroundStyle(Color.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10) }
                     ForEach(rows) { card in
                         if picking { PickRow(card: card, bits: book.bits(card.id)) { open(card.index) } } else {
                         SheetRow(card: card, isForgotten: shelf.deck.forgotten.contains(card.id), hidesWord: cover == .english && !peeked.contains(card.id), hidesMeaning: cover == .chinese && !peeked.contains(card.id), left: min(width, 720) * 0.4,
@@ -148,19 +147,13 @@ struct StudyScreen: View {
         } else {
             HStack(spacing: 8) {
                 round("checklist", "选意思") { pick(true) }
-                HStack(spacing: 2) { toggle("盖住单词", .english); toggle("盖住意思", .chinese) }.padding(5).glass(Capsule())
+                CoverSwitch(cover: $cover, isSheet: true) { peeked = [] }.padding(5).glass(Capsule())
                 round("shuffle", "打乱全部单词") { withAnimation(.easeOut(duration: 0.25)) { shelf.deck.shuffle(); load() }; Haptic.tap() }
             }.padding(.bottom, 8)
         }
     }
     private func round(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(Color.ink).frame(width: 50, height: 50).glass(Circle(), interactive: true) }.buttonStyle(PressStyle()).accessibilityLabel(name)
-    }
-    private func toggle(_ name: String, _ kind: Cover) -> some View {
-        let on = cover == kind
-        return Button { withAnimation(.easeOut(duration: 0.22)) { cover = on ? .none : kind; peeked = [] }; Haptic.tap() } label: {
-            Text(name).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Color.paper : Color.ink).padding(.horizontal, 15).frame(height: 40).background(on ? Color.ink : .clear, in: Capsule())
-        }.buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -170,6 +163,8 @@ struct PickRow: View {
     let card: Card, bits: [Bit], open: () -> Void
     @State private var writing = false
     @State private var draft = ""
+    /// The user's own meaning being changed; nil while writing a new one.
+    @State private var old: String?
     @FocusState private var focused: Bool
     var body: some View {
         let pick = shelf.deck.picks[card.id] ?? Pick()
@@ -182,11 +177,8 @@ struct PickRow: View {
                     if !bit.part.isEmpty, index == 0 || bits[index - 1].part != bit.part { Text(bit.part).font(.serif(16, 400)).foregroundStyle(Color.soft).frame(height: 36).padding(.leading, index == 0 ? 0 : 5) }
                     chip(bit.text, on: pick.bits.contains(bit.id)) { shelf.deck.toggle(bit.id, for: card.id); Haptic.tap() }
                 }
-                if !writing {
-                    if pick.own.isEmpty {
-                        Button(action: write) { Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(Color.ink).frame(width: 44, height: 36).overlay(Capsule().strokeBorder(Color.line)) }.buttonStyle(PressStyle()).accessibilityLabel("自己写 \(card.title)")
-                    } else { chip(pick.own, on: true, action: write) }
-                }
+                ForEach(pick.words, id: \.self) { word in chip(word, on: true) { write(over: word) } }
+                Button { write(over: nil) } label: { Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(Color.ink).frame(width: 44, height: 36).overlay(Capsule().strokeBorder(Color.line)) }.buttonStyle(PressStyle()).accessibilityLabel("自己写 \(card.title)")
             }
             if writing {
                 HStack(spacing: 10) {
@@ -199,15 +191,15 @@ struct PickRow: View {
         }
         .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 20) }
-        .onDisappear { if writing { shelf.deck.write(draft, for: card.id) } }
+        .onDisappear { if writing { shelf.deck.write(draft, for: card.id, over: old); writing = false } }
     }
     private func chip(_ text: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text).font(.song(16)).foregroundStyle(on ? Color.paper : Color.ink).multilineTextAlignment(.leading).padding(.horizontal, 13).padding(.vertical, 5).frame(minHeight: 36).background(on ? Color.ink : Color.tile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }.buttonStyle(PressStyle()).accessibilityLabel("\(card.title) \(text)").accessibilityAddTraits(on ? .isSelected : [])
     }
-    private func write() { draft = shelf.deck.picks[card.id]?.own ?? ""; withAnimation(.snappy(duration: 0.2)) { writing = true }; focused = true }
-    private func keep() { guard writing else { return }; shelf.deck.write(draft, for: card.id); withAnimation(.snappy(duration: 0.2)) { writing = false } }
+    private func write(over word: String?) { if writing { shelf.deck.write(draft, for: card.id, over: old) }; old = word; draft = word ?? ""; withAnimation(.snappy(duration: 0.2)) { writing = true }; focused = true }
+    private func keep() { guard writing else { return }; shelf.deck.write(draft, for: card.id, over: old); withAnimation(.snappy(duration: 0.2)) { writing = false } }
 }
 
 struct SheetRow: View {
@@ -268,7 +260,6 @@ struct ImportSheet: View {
                     }
                     if !text.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            if fresh.contains(where: \.isMinor) { Text("混在文字里的基础词默认不选，要的话点一下") }
                             if old > 0 { Text("\(old) 个已经在单词表里") }
                             if !reading.unknown.isEmpty { Text("词典里没有 \(reading.unknown.count) 个：\(reading.unknown.prefix(200).joined(separator: "、"))").textSelection(.enabled) }
                         }.font(.system(size: 13)).lineSpacing(4).foregroundStyle(Color.soft)

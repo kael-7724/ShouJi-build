@@ -149,14 +149,13 @@ struct AccountSheet: View {
     }
 
     @ViewBuilder private var form: some View {
-        Text(sync.expired ? "登录过期了，重新登录就会接着同步" : "用“手迹”的账号登录").font(.system(size: 15)).foregroundStyle(Color.soft).padding(.bottom, 6)
         Group {
-            TextField("账号", text: $name).textContentType(.username).focused($focus, equals: 0).submitLabel(.next).onSubmit { focus = 1 }
+            TextField("手迹账号", text: $name).textContentType(.username).focused($focus, equals: 0).submitLabel(.next).onSubmit { focus = 1 }
             SecureField("密码", text: $password).textContentType(.password).focused($focus, equals: 1).submitLabel(.go).onSubmit(go)
         }
         .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(busy).font(.system(size: 16)).padding(.horizontal, 16).frame(height: 50).background(Color.tile, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         Button(action: go) { ZStack { Text("登录").opacity(busy ? 0 : 1); if busy { ProgressView().tint(Color.paper) } } }.buttonStyle(SolidButton()).disabled(!ready && !busy).padding(.top, 4).accessibilityIdentifier("sign in")
-        Text(problem ?? "登录后，单词表、忘记标记和选的意思会在手机和平板之间保持一致").font(.system(size: 14)).lineSpacing(4).multilineTextAlignment(.center).foregroundStyle(problem == nil ? Color.soft : Color.ink).padding(.top, 6)
+        if let text = problem ?? (sync.expired ? "登录过期了" : nil) { Text(text).font(.system(size: 14)).lineSpacing(4).multilineTextAlignment(.center).foregroundStyle(Color.ink).padding(.top, 6) }
     }
     private var ready: Bool { !busy && !password.isEmpty && !name.trimmingCharacters(in: .whitespaces).isEmpty }
     private func go() {

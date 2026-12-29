@@ -70,11 +70,10 @@ private fun SignIn(sync: Sync) {
         if (!ready) return; focus.clearFocus(); busy = true; problem = null
         scope.launch { try { sync.signIn(name, password); password = "" } catch (e: Sync.Trouble) { problem = e.message; Haptic.no() } finally { busy = false } }
     }
-    Txt(if (sync.expired) "登录过期了，重新登录就会接着同步" else "用“手迹”的账号登录", size = 15f, color = Ink.soft, leading = 1.6f, align = TextAlign.Center); Box(Modifier.height(4.dp))
-    Box(Modifier.fillMaxWidth().background(Ink.tile, RoundedCornerShape(15.dp)).padding(horizontal = 16.dp)) { Field(name, { name = it }, "账号", Modifier.fillMaxWidth(), KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next), KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }), bare = true) }
+    Box(Modifier.fillMaxWidth().background(Ink.tile, RoundedCornerShape(15.dp)).padding(horizontal = 16.dp)) { Field(name, { name = it }, "手迹账号", Modifier.fillMaxWidth(), KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next), KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }), bare = true) }
     Box(Modifier.fillMaxWidth().background(Ink.tile, RoundedCornerShape(15.dp)).padding(horizontal = 16.dp)) { Field(password, { password = it }, "密码", Modifier.fillMaxWidth(), KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), KeyboardActions(onGo = { go() }), hidden = PasswordVisualTransformation(), bare = true) }
     SolidButton("登录", Modifier.padding(top = 4.dp).fillMaxWidth(), ready || busy, busy, ::go)
-    Txt(problem ?: "登录后，单词表、忘记标记和选的意思会在手机和平板之间保持一致", Modifier.padding(top = 6.dp), size = 14f, color = if (problem != null) Ink.text else Ink.soft, leading = 1.6f, align = TextAlign.Center)
+    (problem ?: if (sync.expired) "登录过期了" else null)?.let { Txt(it, Modifier.padding(top = 6.dp), size = 14f, leading = 1.6f, align = TextAlign.Center) }
 }
 
 @Composable

@@ -14,10 +14,21 @@ private fun icon(path: String) = lazy {
         .addPath(addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
 }
 
+/** A page with one half dark: the half that gets covered. */
+private fun half(dark: String) = lazy {
+    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(addPathNodes("M5 5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5H5a2.5 2.5 0 0 1 -2.5 -2.5v-9A2.5 2.5 0 0 1 5 5z"), stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f, strokeLineJoin = StrokeJoin.Round)
+        .addPath(addPathNodes(dark), fill = SolidColor(Color.Black)).build()
+}
+
 /** Written by android/tools/icons.mjs from lucide (ISC licence). */
 object Icons {
     val book by icon("M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0 -1.999 -2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0 -4 -2H4a2 2 0 0 0 -2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4 -2z")
     val person by icon("M19 21v-2a4 4 0 0 0 -4 -4H9a4 4 0 0 0 -4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0")
+    val coverLeft by half("M12 5H5a2.5 2.5 0 0 0 -2.5 2.5v9A2.5 2.5 0 0 0 5 19h7z")
+    val coverRight by half("M12 5h7a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 19 19h-7z")
+    val coverTop by half("M2.5 12V7.500A2.5 2.5 0 0 1 5 5h14a2.5 2.5 0 0 1 2.5 2.500V12z")
+    val coverBottom by half("M2.5 12v4.500A2.5 2.5 0 0 0 5 19h14a2.5 2.5 0 0 0 2.5 -2.500V12z")
     val plus by icon("M5 12h14M12 5v14")
     val trash by icon("M10 11v6M14 11v6M19 6v14a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2V6M3 6h18M8 6V4a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2")
     val speaker by icon("M11 4.702a.705 .705 0 0 0 -1.203 -.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0 -1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997 .413l3.383 3.384A.705 .705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0 -12.728")

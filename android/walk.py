@@ -29,11 +29,11 @@ mark = [d for _, d, _, _ in nodes() if d.startswith('标记忘了 ')][0]; tap(ma
 adb('shell', 'am', 'force-stop', APP); start(); tap('背单词', seconds=60); find('忘了的词，1 个'); print('kept after a restart')
 tap('选意思'); word = [d for _, d, _, _ in nodes() if d.endswith('，打开词条')][0]; tap(word); find('核心义'); shot('04-word'); adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(1); find('选好了'); tap('选好了')
 adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(1); tap('登录同步'); shot('05-account')
-tap('账号'); adb('shell', 'input', 'text', 'nobody'); tap('密码'); adb('shell', 'input', 'text', 'wrong-one'); time.sleep(1); shot('06-typed')
+tap('手迹账号'); adb('shell', 'input', 'text', 'nobody'); tap('密码'); adb('shell', 'input', 'text', 'wrong-one'); time.sleep(1); shot('06-typed')
 if [1 for t, d, b, c in nodes() if d == '登录']: tap('登录')
 else: adb('shell', 'input', 'keyevent', 'ENTER')
 until = time.time() + 40; said = ''
-while time.time() < until and not said: said = next((t for t, d, _, _ in nodes() if t.endswith('。') and '登录后' not in t), ''); time.sleep(0.5)
+while time.time() < until and not said: said = next((t for t, d, _, _ in nodes() if t.endswith('。')), ''); time.sleep(0.5)
 shot('07-answer'); log(); print('the live site said:', said)
 if '不对' not in said: sys.exit('sign-in did not reach the site')
 crash = [l for l in adb('logcat', '-d').split('\n') if 'FATAL EXCEPTION' in l or 'no examples' in l or 'no cores' in l or 'token not kept' in l]

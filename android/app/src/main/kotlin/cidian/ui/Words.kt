@@ -87,7 +87,7 @@ private fun WordList(shelf: Shelf, book: Lexicon, source: Source, words: List<In
         }
         CoverBar(cover, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 14.dp)) { shelf.cover("list", it) }
     }
-    if (asking) Ask("把这里的 ${fresh.size} 个词都加进单词表？", "已经在表里的不会重复加", "添加 ${fresh.size} 个", { asking = false }) { shelf.change { it.add(fresh) }; Haptic.done() }
+    if (asking) Ask("把这里的 ${fresh.size} 个词都加进单词表？", null, "添加 ${fresh.size} 个", { asking = false }) { shelf.change { it.add(fresh) }; Haptic.done() }
 }
 
 @Composable
@@ -137,7 +137,6 @@ private fun WordPage(shelf: Shelf, book: Lexicon, index: Int, cover: Cover) {
 
 @Composable
 private fun CoreBox(entry: Entry, cores: List<Core>, hidden: Boolean, modifier: Modifier) = Column(modifier.background(Ink.tile, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 14.dp).semantics { contentDescription = "核心义" }, Arrangement.spacedBy(12.dp)) {
-    Txt("核心义", size = 13f, color = Ink.soft)
     for (core in cores) Column(Modifier.covered(hidden), Arrangement.spacedBy(2.dp)) {
         Song(core.t, 21f, leading = 1.35f); val branches = entry.branches(core)
         if (branches.isNotEmpty()) Song(branches, 14f, color = Ink.soft, leading = 1.5f)
@@ -149,9 +148,8 @@ private fun LazyListScope.listing(shelf: Shelf, entry: Entry, listing: Listing, 
     item { Column(column.padding(top = 28.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             for ((b, n) in listing.u) Chip("${Part.BOOKS[b]} Unit $n") { shelf.go(Route.Listing(Source.Unit(b * 100 + n))) }
-            Txt(if (listing.isUnseen) "真题未考" else "真题 ${listing.countText} 次", Modifier.padding(start = 4.dp), size = 13f, color = Ink.soft)
+            Txt((if (listing.isUnseen) "真题未考" else "真题 ${listing.countText} 次") + if (listing.isAdded) " · 补充释义" else "", Modifier.padding(start = 4.dp), size = 13f, color = Ink.soft)
         }
-        if (listing.isAdded) Txt("词表里这个词没有释义，下面是补充的", size = 13f, color = Ink.soft)
     } }
     itemsIndexed(meanings) { _, s -> Meaning(shelf, entry, listing, s.value, start + s.index, column, hides, peek) }
     if (phrases.isNotEmpty() && meanings.isNotEmpty()) item { Box(column.padding(top = 26.dp)) { Caption("词组") } }

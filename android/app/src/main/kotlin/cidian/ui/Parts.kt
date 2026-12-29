@@ -42,14 +42,17 @@ fun Modifier.covered(on: Boolean) = composed {
     (if (on) Modifier.clearAndSetSemantics { } else Modifier).drawWithContent { if (a < 1f) drawContent(); if (a > 0f) drawRoundRect(strip.copy(alpha = a), cornerRadius = CornerRadius(round)) }
 }
 
-/** 盖住英文 / 盖住中文, floating at the bottom of a page. */
-@Composable fun CoverBar(cover: Cover, modifier: Modifier = Modifier, english: String = "盖住英文", chinese: String = "盖住中文", onChange: (Cover) -> Unit) =
-    CoverSwitch(cover, modifier.floating(CircleShape).padding(5.dp), english, chinese, onChange)
-/** The same two buttons on their own. */
-@Composable fun CoverSwitch(cover: Cover, modifier: Modifier = Modifier, english: String = "盖住英文", chinese: String = "盖住中文", onChange: (Cover) -> Unit) =
-    Row(modifier, Arrangement.spacedBy(2.dp)) { for ((name, kind) in listOf(english to Cover.english, chinese to Cover.chinese)) Choice(name, cover == kind) { Haptic.tap(); onChange(if (cover == kind) Cover.none else kind) } }
-@Composable private fun Choice(name: String, on: Boolean, onClick: () -> Unit) =
-    Box(Modifier.height(40.dp).press(onClick = onClick).background(if (on) Ink.text else androidx.compose.ui.graphics.Color.Transparent, CircleShape).padding(horizontal = 16.dp).semantics { selected = on }, Alignment.Center) { Txt(name, size = 15f, weight = 500, color = if (on) Ink.paper else Ink.text, lines = 1) }
+/** Hides the English or the Chinese, floating at the bottom of a page. */
+@Composable fun CoverBar(cover: Cover, modifier: Modifier = Modifier, sheet: Boolean = false, onChange: (Cover) -> Unit) = CoverSwitch(cover, modifier.floating(CircleShape).padding(5.dp), sheet, onChange)
+/** The two buttons on their own. The dark half of the picture is the half that gets covered: left and right on the word sheet, top and bottom where the Chinese stands under the English. */
+@Composable fun CoverSwitch(cover: Cover, modifier: Modifier = Modifier, sheet: Boolean = false, onChange: (Cover) -> Unit) = Row(modifier, Arrangement.spacedBy(2.dp)) {
+    for (kind in listOf(Cover.english, Cover.chinese)) {
+        val on = cover == kind; val first = kind == Cover.english; val name = if (sheet) (if (first) "盖住单词" else "盖住意思") else if (first) "盖住英文" else "盖住中文"
+        Box(Modifier.size(58.dp, 40.dp).press { Haptic.tap(); onChange(if (on) Cover.none else kind) }.background(if (on) Ink.text else androidx.compose.ui.graphics.Color.Transparent, CircleShape).semantics { selected = on; contentDescription = name }, Alignment.Center) {
+            Glyph(if (sheet) (if (first) Icons.coverLeft else Icons.coverRight) else if (first) Icons.coverTop else Icons.coverBottom, 23.dp, if (on) Ink.paper else Ink.text)
+        }
+    }
+}
 @Composable fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) = Box(Modifier.size(50.dp).press(onClick = onClick, scale = 0.9f).floating(CircleShape).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 20.dp) }
 
 /** The bar at the top of a page: back, a title in the middle, and the page's own buttons. */

@@ -13,19 +13,26 @@ struct Covered: ViewModifier {
     }
 }
 
-/// 盖住英文 / 盖住中文, floating at the bottom of a page.
+/// Hides the English or the Chinese, floating at the bottom of a page.
 struct CoverBar: View {
     @Binding var cover: Cover
     var body: some View { CoverSwitch(cover: $cover).padding(5).glass(Capsule()).padding(.bottom, 8) }
 }
-/// The same two buttons on their own.
+/// The two buttons on their own. The dark half of the picture is the half that gets covered:
+/// left and right on the word sheet, top and bottom where the Chinese stands under the English.
 struct CoverSwitch: View {
     @Binding var cover: Cover
-    var body: some View { HStack(spacing: 2) { toggle("盖住英文", .english); toggle("盖住中文", .chinese) } }
-    private func toggle(_ name: String, _ kind: Cover) -> some View {
+    var isSheet = false, changed: () -> Void = {}
+    var body: some View {
+        HStack(spacing: 2) {
+            toggle(isSheet ? "rectangle.lefthalf.filled" : "rectangle.tophalf.filled", isSheet ? "盖住单词" : "盖住英文", .english)
+            toggle(isSheet ? "rectangle.righthalf.filled" : "rectangle.bottomhalf.filled", isSheet ? "盖住意思" : "盖住中文", .chinese)
+        }
+    }
+    private func toggle(_ symbol: String, _ name: String, _ kind: Cover) -> some View {
         let on = cover == kind
-        return Button { withAnimation(.easeOut(duration: 0.22)) { cover = on ? .none : kind }; Haptic.tap() } label: {
-            Text(name).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Color.paper : Color.ink).padding(.horizontal, 17).frame(height: 40).background(on ? Color.ink : .clear, in: Capsule())
-        }.buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
+        return Button { withAnimation(.easeOut(duration: 0.22)) { cover = on ? .none : kind; changed() }; Haptic.tap() } label: {
+            Image(systemName: symbol).font(.system(size: 19)).foregroundStyle(on ? Color.paper : Color.ink).frame(width: 58, height: 40).background(on ? Color.ink : .clear, in: Capsule())
+        }.buttonStyle(PressStyle()).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

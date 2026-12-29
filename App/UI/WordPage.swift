@@ -70,7 +70,6 @@ struct WordPage: View {
 
     private var core: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("核心义").font(.system(size: 13)).foregroundStyle(Color.soft)
             ForEach(Array((shelf.cores[entry.word] ?? []).enumerated()), id: \.offset) { _, core in
                 let branches = entry.branches(of: core)
                 VStack(alignment: .leading, spacing: 4) {
@@ -102,9 +101,8 @@ struct WordPage: View {
                         let name = "\(Unit.books[place[0]]) Unit \(place[1])"
                         if linksUnits { NavigationLink(value: Route.list(.unit(place[0] * 100 + place[1]))) { chip(name) }.buttonStyle(PressStyle()) } else { chip(name) }
                     }
-                    Text(listing.isUnseen ? "真题未考" : "真题 \(listing.countText) 次").font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.soft).padding(.leading, 4)
+                    Text((listing.isUnseen ? "真题未考" : "真题 \(listing.countText) 次") + (listing.isAdded ? " · 补充释义" : "")).font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.soft).padding(.leading, 4)
                 }
-                if listing.isAdded { Text("词表里这个词没有释义，下面是补充的").font(.system(size: 13)).foregroundStyle(Color.soft) }
             }
             if !meanings.isEmpty { VStack(alignment: .leading, spacing: 24) { ForEach(meanings, id: \.offset) { row($0.element, listing, start + $0.offset) } } }
             if !phrases.isEmpty {

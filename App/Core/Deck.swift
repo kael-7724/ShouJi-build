@@ -24,10 +24,13 @@ struct Deck: Codable, Equatable, Sendable {
         if pick.bits.remove(bit) == nil { pick.bits.insert(bit) }
         picks[card] = pick.isEmpty ? nil : pick
     }
-    /// The user's own wording, shown after the chosen meanings.
-    mutating func write(_ text: String, for card: String) {
-        var pick = picks[card] ?? Pick()
-        pick.own = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// The user's own wording, shown after the chosen meanings; as many as wanted. With `old`, that one is changed, or dropped when the text is empty.
+    mutating func write(_ text: String, for card: String, over old: String? = nil) {
+        var pick = picks[card] ?? Pick(), words = pick.words
+        let place = old.flatMap { words.firstIndex(of: $0) }
+        if let place { words.remove(at: place) }
+        words.insert(contentsOf: Pick.cut(text).filter { !words.contains($0) }, at: place ?? words.count)
+        pick.own = words.joined(separator: "；")
         picks[card] = pick.isEmpty ? nil : pick
     }
 
@@ -60,6 +63,12 @@ struct Deck: Codable, Equatable, Sendable {
 struct Pick: Codable, Hashable, Sendable {
     var bits: Set<String> = [], own = ""
     var isEmpty: Bool { bits.isEmpty && own.isEmpty }
+    /// The user's own meanings one by one.
+    var words: [String] { Pick.cut(own) }
+    static func cut(_ text: String) -> [String] {
+        var seen: Set<String> = []
+        return text.split { "；;\n".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
 }
 /// One meaning small enough to tap: "识别，找出" is two of them.
 struct Bit: Hashable, Sendable, Identifiable {

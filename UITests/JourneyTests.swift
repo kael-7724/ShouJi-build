@@ -82,9 +82,11 @@ final class JourneyTests: XCTestCase {
         let chips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word + " ")); let picked = chips.element(boundBy: 0).label.replacingOccurrences(of: word + " ", with: "")
         chips.element(boundBy: 0).tap(); pause(0.5); shot("41-picked")
         app.buttons["自己写 \(word)"].tap(); pause(0.8); app.textFields["own"].typeText("自己写的"); pause(0.5); shot("42-own"); app.buttons["写好了"].tap(); pause(0.6); shot("43-own-kept")
+        app.buttons["自己写 \(word)"].tap(); pause(0.8); app.textFields["own"].typeText("再写一个"); app.buttons["写好了"].tap(); pause(0.6); shot("43-own-two")
+        app.buttons["\(word) 再写一个"].tap(); pause(0.8); app.textFields["own"].typeText("改"); app.buttons["写好了"].tap(); pause(0.6); XCTAssertTrue(app.buttons["\(word) 再写一个改"].exists, "自己写的改不了")
         app.buttons["选好了"].tap(); pause(1); shot("44-after-pick")
-        let row = rows("label BEGINSWITH '\(word)，'"); print("TEST-NOTE picked", picked, "→", row.label); XCTAssertTrue(row.label.hasSuffix(picked + "；自己写的"), "单词表没有只显示选的意思：\(row.label)")
-        app.terminate(); app.launch(); study(); XCTAssertTrue(rows("label BEGINSWITH '\(word)，'").label.hasSuffix("自己写的"), "重开后选的意思丢了")
+        let row = rows("label BEGINSWITH '\(word)，'"); print("TEST-NOTE picked", picked, "→", row.label); XCTAssertTrue(row.label.hasSuffix(picked + "；自己写的；再写一个改"), "单词表没有只显示选的意思：\(row.label)")
+        app.terminate(); app.launch(); study(); XCTAssertTrue(rows("label BEGINSWITH '\(word)，'").label.hasSuffix("再写一个改"), "重开后选的意思丢了")
     }
     func testD_Roots() {
         start(); app.buttons["词根"].tap(); pause(0.8); shot("50-roots"); app.buttons["盖住中文"].tap(); pause(0.6); shot("50-roots-covered"); let tile = app.buttons.matching(NSPredicate(format: "label ENDSWITH '中文盖住了'")), covered = tile.count; tile.firstMatch.tap(); pause(0.5); XCTAssertLessThan(tile.count, covered, "点一下没有露出词根的意思"); app.buttons["盖住中文"].tap(); pause(0.4); app.buttons["前缀"].tap(); pause(0.6); shot("51-prefixes"); app.buttons["后缀"].tap(); pause(0.6); shot("52-suffixes")
@@ -109,7 +111,7 @@ final class JourneyTests: XCTestCase {
     /// Signing in and syncing, against sites played on the device.
     func testF_Sync() {
         app.launchArguments = ["-pretend"]; start(); app.buttons["登录同步"].tap(); pause(1); shot("70-account")
-        let name = app.textFields["账号"], password = app.secureTextFields["密码"]; name.tap(); name.typeText("nobody"); password.tap(); password.typeText("wrong"); app.buttons["sign in"].tap()
+        let name = app.textFields["手迹账号"], password = app.secureTextFields["密码"]; name.tap(); name.typeText("nobody"); password.tap(); password.typeText("wrong"); app.buttons["sign in"].tap()
         XCTAssertTrue(app.staticTexts["账号或密码不对。"].waitForExistence(timeout: 20), "密码不对没有说"); shot("71-wrong")
         name.tap(); name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "kael"); password.tap(); password.typeText("right"); app.buttons["sign in"].tap()
         let done = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '已同步'")).firstMatch; XCTAssertTrue(done.waitForExistence(timeout: 20), "没有同步"); pause(0.5); shot("72-synced")

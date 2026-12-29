@@ -18,7 +18,12 @@ import kotlinx.serialization.Serializable
     /** Every word gets a new random place across all batches. Marks stay. */
     fun shuffled() = copy(cards = cards.shuffled())
     fun toggle(bit: String, card: String) = with(card, (picks[card] ?: Pick()).let { it.copy(bits = if (bit in it.bits) it.bits - bit else it.bits + bit) })
-    fun write(text: String, card: String) = with(card, (picks[card] ?: Pick()).copy(own = text.trim()))
+    /** The user's own wording, shown after the chosen meanings; as many as wanted. With [old], that one is changed, or dropped when the text is empty. */
+    fun write(text: String, card: String, old: String? = null): Deck {
+        val pick = picks[card] ?: Pick(); val words = pick.words.toMutableList(); val place = old?.let(words::indexOf)?.takeIf { it >= 0 }
+        if (place != null) words.removeAt(place)
+        words.addAll(place ?: words.size, Pick.cut(text).filter { it !in words }); return with(card, pick.copy(own = words.joinToString("；")))
+    }
     private fun with(card: String, pick: Pick) = copy(picks = if (pick.isEmpty) picks - card else picks + (card to pick))
 
     companion object {
@@ -32,7 +37,12 @@ import kotlinx.serialization.Serializable
     }
 }
 /** What the user wants to learn of a word. */
-@Serializable data class Pick(val bits: Set<String> = emptySet(), val own: String = "") { val isEmpty get() = bits.isEmpty() && own.isEmpty() }
+@Serializable data class Pick(val bits: Set<String> = emptySet(), val own: String = "") {
+    val isEmpty get() = bits.isEmpty() && own.isEmpty()
+    /** The user's own meanings one by one. */
+    val words get() = cut(own)
+    companion object { fun cut(text: String) = text.split('；', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct() }
+}
 /** One meaning small enough to tap: "识别，找出" is two of them. */
 data class Bit(val part: String, val text: String, val sense: Int) {
     val id get() = "$part|$text"

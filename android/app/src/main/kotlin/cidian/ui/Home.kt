@@ -124,7 +124,6 @@ private fun Results(book: Lexicon, hits: List<Hit>?, picked: Int, modifier: Modi
     if (hits == null) return
     if (hits.isEmpty()) { Box(modifier) { Nothing(Icons.search, "没有找到") }; return }
     LazyColumn(modifier.fillMaxSize(), state, PaddingValues(bottom = room.bottom + 30.dp)) {
-        if (hits[0].kind == Hit.Type.near) item { Txt("没有这个词，你要找的可能是", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), size = 13f, color = Ink.soft) }
         items(hits, { it.index }) { hit -> Column((if (picked == hit.index) Modifier.background(Ink.tile) else Modifier).padding(horizontal = 20.dp)) { Box(Modifier.press { open(hit.index) }) { WordRow(book.entries[hit.index], sense = hit.sense) }; Rule() } }
     }
 }
