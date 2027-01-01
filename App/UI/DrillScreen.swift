@@ -102,7 +102,7 @@ struct DrillScreen: View {
 
     // MARK: the stage
 
-    private func gloss(_ card: Card) -> Lettering<Path> { Letters.set(meaning(card), wide: table.width - 2 * Stage<Path>.edge, high: table.height * 0.38, from: min(110, table.width * 0.23)) }
+    private func gloss(_ card: Card) -> Lettering<Path> { Letters.set(meaning(card), wide: table.width - 2 * Stage<Path>.edge, high: table.height * 0.38, from: min(190, table.width * 0.23)) }
     /// The card on top of the run, or the end of it.
     private func deal() {
         guard lively else { turn += 1; return }

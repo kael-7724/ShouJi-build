@@ -88,7 +88,7 @@ fun DrillScreen(shelf: Shelf, book: Lexicon, list: DrillList) {
 
     fun card() = run.current?.let { book.card(it, shelf.deck.picks[it]) }
     fun meaning(card: Card) = if (list.sheet || card.id.startsWith("~")) card.meaning else book.entries[card.index].brief
-    fun gloss(card: Card) = Letters.set(meaning(card), stage.w - 2 * Stage.EDGE, stage.h * 0.38, minOf(110.0, stage.w * 0.23))
+    fun gloss(card: Card) = Letters.set(meaning(card), stage.w - 2 * Stage.EDGE, stage.h * 0.38, minOf(190.0, stage.w * 0.23))
     /** The card on top of the run, or the end of it. */
     fun deal() {
         if (!shelf.lively) return
