@@ -134,9 +134,9 @@ fun style(size: Float, color: Color = Ink.text, weight: Int = 400, font: FontFam
     BasicText(text, modifier, style(size, color, weight, font, leading, align, spacing), maxLines = lines, overflow = TextOverflow.Ellipsis)
 @Composable fun Txt(text: AnnotatedString, modifier: Modifier = Modifier, size: Float = 15f, color: Color = Ink.text, font: FontFamily? = null, leading: Float = 1.35f) =
     BasicText(text, modifier, style(size, color, font = font, leading = leading))
-@Composable fun Serif(text: String, size: Float, weight: Int = 500, modifier: Modifier = Modifier, color: Color = Ink.text, lines: Int = Int.MAX_VALUE, leading: Float = 1.25f, spacing: Float = 0f, even: Boolean = false) =
-    BasicText(text, modifier, style(size, color, font = Face.serif(size, weight), leading = leading, spacing = spacing).let { if (even) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = lines, overflow = TextOverflow.Ellipsis)
-@Composable fun Song(text: String, size: Float, modifier: Modifier = Modifier, color: Color = Ink.text, lines: Int = Int.MAX_VALUE, leading: Float = 1.5f) = Txt(text, modifier, size, color, font = Face.song, lines = lines, leading = leading)
+@Composable fun Serif(text: String, size: Float, weight: Int = 500, modifier: Modifier = Modifier, color: Color = Ink.text, lines: Int = Int.MAX_VALUE, leading: Float = 1.25f, spacing: Float = 0f, even: Boolean = false, align: TextAlign = TextAlign.Start) =
+    BasicText(text, modifier, style(size, color, font = Face.serif(size, weight), leading = leading, align = align, spacing = spacing).let { if (even) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = lines, overflow = TextOverflow.Ellipsis)
+@Composable fun Song(text: String, size: Float, modifier: Modifier = Modifier, color: Color = Ink.text, lines: Int = Int.MAX_VALUE, leading: Float = 1.5f, align: TextAlign = TextAlign.Start) = Txt(text, modifier, size, color, font = Face.song, lines = lines, leading = leading, align = align)
 
 @Composable fun Glyph(icon: ImageVector, size: Dp = 20.dp, color: Color = Ink.text, modifier: Modifier = Modifier, label: String? = null) =
     Image(icon, label, modifier.size(size), colorFilter = ColorFilter.tint(color))

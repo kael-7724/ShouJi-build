@@ -26,7 +26,15 @@ print(adb('install', '-r', 'android/app/build/outputs/apk/trial/app-trial.apk'))
 def start(): adb('shell', 'am', 'start', '-n', f'{APP}/cidian.ui.MainActivity')
 start(); find('背单词', 90); shot('01-home'); tap('背单词'); find('盖住意思'); shot('02-sheet')
 mark = [d for _, d, _, _ in nodes() if d.startswith('标记忘了 ')][0]; tap(mark); find('忘了的词，1 个'); shot('03-marked')
-adb('shell', 'am', 'force-stop', APP); start(); tap('背单词', seconds=60); find('忘了的词，1 个'); print('kept after a restart')
+def here(what): return [d for _, d, _, _ in nodes() if what in d]
+# What was uncovered, the place on the sheet and a run of cards all outlive the app; it opens on the sheet again.
+tap('盖住意思'); shut = here('，意思盖住了')[2]; word = shut.removesuffix('，意思盖住了'); tap(shut); assert not here(shut); adb('shell', 'input', 'swipe', '500', '1300', '500', '700', '300'); time.sleep(1.5); place = here('位置 ')[0]; print(place); shot('03-uncovered')
+tap('卡片'); find('撤回'); x, y = [int(n) // 2 for n in re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1]]
+if nodes()[0][2][2] > nodes()[0][2][3] and x < y: x, y = y, x
+def touch(): adb('shell', 'input', 'tap', str(x), str(y)); time.sleep(1)
+touch(); shot('03-card'); touch(); touch(); find('1 / 100'); adb('shell', 'input', 'swipe', str(x), str(y), str(x + 400), str(y), '200'); time.sleep(1); find('1 / 100'); touch(); shot('03-card-kept')
+adb('shell', 'am', 'force-stop', APP); start(); find('忘了的词，1 个', 60); print('kept after a restart, on the sheet at once'); shot('03-reopened'); assert here(place), here('位置 '); tap('第一批'); assert not here(shut) and here(word + '，'), 'covered again'
+tap('卡片'); find('1 / 100'); shot('03-card-again'); adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(1); tap('盖住意思')
 tap('选意思'); word = [d for _, d, _, _ in nodes() if d.endswith('，打开词条')][0]; tap(word); find('核心义'); shot('04-word'); adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(1); find('选好了'); tap('选好了')
 adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(1); tap('登录同步'); shot('05-account')
 tap('手迹账号'); adb('shell', 'input', 'text', 'nobody'); tap('密码'); adb('shell', 'input', 'text', 'wrong-one'); time.sleep(1); shot('06-typed')

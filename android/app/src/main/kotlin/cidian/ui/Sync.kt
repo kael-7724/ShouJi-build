@@ -71,8 +71,8 @@ class Sync(context: Context, private val scope: CoroutineScope, private val shel
         scope.launch { runCatching { net.call("POST", "$ACCOUNTS/api/logout", gone.token, "{}") } }
     }
 
-    /** Something changed here: up it goes in a moment, with whatever else is tapped until then. */
-    fun touch() { if (account == null) return; later?.cancel(); later = scope.launch { delay(1200); run() } }
+    /** Something changed here: up it goes in a moment, with whatever else is tapped until then. A run of cards changes with every tap, so that waits for a longer pause. */
+    fun touch(after: Long = 1200) { if (account == null) return; later?.cancel(); later = scope.launch { delay(after); run() } }
     /** While the app is on screen, looks for news every so often. */
     fun watch(on: Boolean) {
         watching?.cancel(); watching = null
@@ -89,10 +89,10 @@ class Sync(context: Context, private val scope: CoroutineScope, private val shel
         val me = account ?: return; val ledger = shelf.ledger ?: return
         if (state !is State.Done || ledger.dirty) state = State.Working
         try {
-            val sent = ledger.journal.takeIf { ledger.dirty }
-            val body = sent?.let { withContext(Dispatchers.Default) { Site.json.encodeToString(cidian.core.Journal.serializer(), it) } }
-            val address = "$SHEETS/api/sheet"; var tries = 0; var reply: Reply
-            while (true) try { reply = if (body != null) net.call("POST", address, me.token, body) else net.call("GET", "$address?rev=${ledger.rev}", me.token, null); break } catch (e: Trouble) { if (++tries > 2) throw e; delay(tries * 900L) }
+            val sent = if (ledger.dirty) withContext(Dispatchers.Default) { ledger.journal.latest } else null
+            val body = sent?.let { withContext(Dispatchers.Default) { Site.json.encodeToString(cidian.core.Journal.serializer(), ledger.news) } }
+            val address = "$SHEETS/api/sheet?rev=${ledger.rev}"; var tries = 0; var reply: Reply
+            while (true) try { reply = if (body != null) net.call("POST", address, me.token, body) else net.call("GET", address, me.token, null); break } catch (e: Trouble) { if (++tries > 2) throw e; delay(tries * 900L) }
             val answer = withContext(Dispatchers.Default) { read<Ledger.Answer>(reply, false) }
             if (account != me) return
             shelf.take(answer, sent); state = State.Done(System.currentTimeMillis())

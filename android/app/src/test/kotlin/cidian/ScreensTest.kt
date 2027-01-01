@@ -8,6 +8,15 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.center
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import cidian.core.Kind
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import cidian.core.Site
@@ -63,9 +72,29 @@ class ScreensTest {
         tap("第一批"); tap("选意思"); shot("23-pick"); val card = book.card(shelf.deck.cards[0])!!; tap("${card.title}，打开词条"); assertEquals(Route.Word(card.index, null, false), shelf.path.last()); shot("23-pick-opened"); back(); assertEquals("still choosing", 1, compose.onAllNodes(hasContentDescription("选好了")).fetchSemanticsNodes().size); val bit = book.bits(card.id)[0]; tap("${card.title} ${bit.text}"); assertTrue(bit.id in shelf.deck.picks[card.id]!!.bits); tap("自己写 ${card.title}"); compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("自己写的"); settle(400); shot("24-own"); tap("写好了"); tap("自己写 ${card.title}"); compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("再写一个"); tap("写好了"); assertEquals(listOf("自己写的", "再写一个"), shelf.deck.picks[card.id]!!.words); shot("24-own-two"); book.bits(shelf.deck.cards[2]).take(2).forEach { tap("${book.card(shelf.deck.cards[2])!!.title} ${it.text}") }; assertEquals(2, shelf.deck.picks[shelf.deck.cards[2]]!!.bits.size); tap("选好了"); shot("25-picked")
         assertTrue(book.card(card.id, shelf.deck.picks[card.id])!!.meaning.endsWith("自己写的；再写一个"))
         tap("打乱全部单词"); assertNotEquals(first, shelf.deck.cards[0]); assertEquals(3, shelf.deck.forgotten.size); shot("26-shuffled")
+        cards()
         tap("添加单词"); compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("1. ferry 渡船\n2. took place\nzzzz, make\nWe received a letter"); settle(1200); shot("27-import"); back(); back()
         compose.runOnUiThread { shelf.go(Route.Word(book.index("make")!!, null)) }; settle(1500); shot("30-make"); assertEquals("make", shelf.recent.first()); back(); shot("31-home-recent")
         sync()
+    }
+
+    /** Sides, what stays uncovered, the place kept, and the cards. */
+    private fun cards() {
+        val book = shelf.book!!; tap("盖住意思"); val row = shelf.deck.cards[1]; compose.onAllNodes(starts(book.card(row, shelf.deck.picks[row])!!.title + "，意思盖住了")).onFirst().performClick(); settle(400); assertTrue(shelf.peeks(row, "study.chinese"))
+        tap("更多"); compose.onAllNodes(androidx.compose.ui.test.hasText("单词放右边")).onFirst().performClick(); settle(400); tap("更多"); compose.onAllNodes(androidx.compose.ui.test.hasText("标记放右边")).onFirst().performClick(); settle(400); shot("50-sides")
+        back(); tap("背单词"); assertTrue(shelf.peeks(row, "study.chinese")); shot("51-still-uncovered"); tap("盖住意思"); assertFalse("turning it off covers them for the next time", shelf.peeks(row, "study.chinese"))
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).let { all -> all[all.fetchSemanticsNodes().size - 1] }.performScrollToIndex(40); settle(400); val left = shelf.places.rows["study.0"]; assertEquals(shelf.deck.cards[40], left); tap("第二批"); assertEquals(shelf.deck.cards[100], shelf.places.rows["study.1"]); tap("第一批"); assertEquals(left, shelf.places.rows["study.0"]); shot("52-place-kept")
+        back(); tap("背单词"); assertEquals(left, shelf.places.rows["study.0"]); tap("第一批"); assertEquals(shelf.deck.cards[0], shelf.places.rows["study.0"])
+        tap("卡片"); shot("53-card"); val list = "study.0"; assertNull(shelf.drills[list])
+        fun run() = shelf.drills.getValue(list)
+        compose.onRoot().performTouchInput { click(center) }; settle(); val first = run().current!!; assertTrue(run().shown); shot("54-card-turned"); compose.onRoot().performTouchInput { click(center) }; settle(); assertEquals(1, run().done); assertFalse(first in run().left)
+        val second = run().current!!; compose.onRoot().performTouchInput { swipe(center, center + Offset(width * 0.3f, 0f), 160) }; settle(); assertEquals("swiped: back after four", 4, run().left.indexOf(second)); assertEquals(1, run().done)
+        compose.onRoot().performTouchInput { down(center); moveBy(Offset(-60.dp.toPx(), 0f)) }; settle(200); shot("55-card-dragged"); compose.onRoot().performTouchInput { up() }; settle(); assertEquals("a small push is nothing", 1, run().lapses.size)
+        tap("撤回"); assertEquals(second, run().current); assertTrue(run().lapses.isEmpty()); val kept = run(); tap("打开词条"); back(); assertEquals(kept, run()); back(); tap("卡片"); assertEquals(kept, run()); shot("56-card-kept")
+        compose.runOnUiThread { var r = run(); while (r.left.size > 1) r = r.pass(); shelf.keep(r, list) }; settle(); repeat(2) { compose.onRoot().performTouchInput { click(center) }; settle() }; assertNull(run().current); shot("57-all-passed"); tap("再来一遍"); assertEquals(100, run().left.size); assertEquals(0, run().done)
+        compose.onRoot().performTouchInput { click(center) }; settle(); tap("重置"); shot("58-reset"); compose.onAllNodes(androidx.compose.ui.test.hasText("重置")).onFirst().performClick(); settle(); assertTrue(run().isFresh); back(); back()
+        compose.runOnUiThread { shelf.shown = 2 }; settle(400); val root = book.families.first { it.kind == Kind.root }; compose.runOnUiThread { shelf.go(Route.Listing(Source.Family(root.id))) }; settle(); shot("59-root"); tap("卡片"); repeat(1) { compose.onRoot().performTouchInput { click(center) }; settle() }; shot("60-root-card"); assertTrue(shelf.drills.getValue("family." + root.name).shown); back(); back(); compose.runOnUiThread { shelf.shown = 0 }; tap("背单词")
+        tap("更多"); compose.onAllNodes(androidx.compose.ui.test.hasText("单词放左边")).onFirst().performClick(); settle(400)
     }
 
     /** Against the real server code running on this computer, after Tests/sync has left an iPhone's sheet there. */

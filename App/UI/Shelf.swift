@@ -54,8 +54,21 @@ import SwiftUI
         let shown = next.journal.deck
         if shown != deck { arriving = true; deck = shown; arriving = false; news += 1 }
     }
+
+    /// The run through that list, as it was left.
+    func drill(_ list: String) -> Drill? { ledger?.journal.drills[list]?.v }
+    func keep(_ drill: Drill, for list: String) {
+        guard var next = ledger else { return }
+        next.journal.record(drill, for: list); guard next != ledger else { return }
+        next.dirty = true; ledger = next; sync.touch(after: 6)
+    }
+    /// What is uncovered and where each page was left; for this device only.
+    @ObservationIgnored var places = Places.load() { didSet { if places != oldValue { places.save(); if places.peeks != uncovered { uncovered = places.peeks } } } }
+    /// Kept apart, so that scrolling draws nothing again.
+    private var uncovered: [String: Set<String>] = Places.load().peeks
+    func peeks(_ row: String, in page: String) -> Bool { uncovered[page]?.contains(row) ?? false }
     func enter(_ uid: String) { if var next = ledger { next.enter(uid, start: first); keep(next) } }
-    func take(_ answer: Ledger.Answer, sent: Journal?) { if var next = ledger { next.take(answer, sent: sent); keep(next) } }
+    func take(_ answer: Ledger.Answer, sent: Int64?) { if var next = ledger { next.take(answer, sent: sent); keep(next) } }
 
     func remember(_ word: String) {
         guard recent.first != word else { return }
@@ -65,6 +78,18 @@ import SwiftUI
     func forgetAll() { withAnimation(.snappy) { recent = [] }; UserDefaults.standard.removeObject(forKey: "recent") }
 
     func speak(_ text: String) { Voice.shared.say(text) }
+}
+
+extension Places {
+    private static let url = URL.applicationSupportDirectory.appending(path: "places.json")
+    private static let queue = DispatchQueue(label: "cidian.places", qos: .utility)
+    static func load() -> Places { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Places.self, from: $0) } ?? Places() }
+    func save() {
+        Self.queue.async {
+            try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(self).write(to: Self.url, options: .atomic)
+        }
+    }
 }
 
 enum DeckFile {

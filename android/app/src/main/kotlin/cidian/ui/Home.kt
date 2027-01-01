@@ -80,7 +80,7 @@ fun Home(shelf: Shelf, book: Lexicon) {
 
 @Composable
 private fun Front(shelf: Shelf, book: Lexicon) {
-    val room = LocalRoom.current; val side = if (room.wide) 28.dp else 20.dp; val families = shelf.shown > 1; val cover = shelf.cover("family"); var peeked by remember(shelf.shown) { mutableStateOf(emptySet<Int>()) }
+    val room = LocalRoom.current; val side = if (room.wide) 28.dp else 20.dp; val families = shelf.shown > 1; val cover = shelf.cover("family");
     LazyVerticalGrid(GridCells.Adaptive(if (families) 156.dp else 104.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(side, 8.dp, side, room.bottom + 36.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "study") {
             val deck = shelf.deck
@@ -104,12 +104,12 @@ private fun Front(shelf: Shelf, book: Lexicon) {
                 }
             }
         }
-        if (families) item(span = { GridItemSpan(maxLineSpan) }, key = "cover") { CoverSwitch(cover, Modifier.padding(bottom = 4.dp)) { peeked = emptySet(); shelf.cover("family", it) } }
+        if (families) item(span = { GridItemSpan(maxLineSpan) }, key = "cover") { CoverSwitch(cover, Modifier.padding(bottom = 4.dp)) { shelf.places = shelf.places.cover(cover.page("families")); shelf.cover("family", it) } }
         if (!families) items(book.units.filter { it.b == shelf.shown }, { "u${it.id}" }) { unit ->
             Tile("${unit.book} Unit ${unit.n}，${unit.w.size} 词", { shelf.go(Route.Listing(Source.Unit(unit.id))) }) { Serif("${unit.n}", 26f, 600); Txt("${unit.w.size} 词", size = 12f, color = Ink.soft) }
         } else items(book.families.filter { it.kind.ordinal == shelf.shown - 2 }, { "f${it.id}" }) { family ->
-            val hidden = cover != Cover.none && family.id !in peeked
-            Tile(if (!hidden) "${family.form}，${family.meaning}，${family.words.size} 词" else if (cover == Cover.english) "英文盖住了，${family.meaning}" else "${family.form}，中文盖住了", { if (hidden) { Haptic.tick(); peeked = peeked + family.id } else shelf.go(Route.Listing(Source.Family(family.id))) }) {
+            val hidden = cover != Cover.none && !shelf.peeks(family.name, cover.page("families"))
+            Tile(if (!hidden) "${family.form}，${family.meaning}，${family.words.size} 词" else if (cover == Cover.english) "英文盖住了，${family.meaning}" else "${family.form}，中文盖住了", { if (hidden) { Haptic.tick(); shelf.places = shelf.places.flip(family.name, cover.page("families")) } else shelf.go(Route.Listing(Source.Family(family.id))) }) {
                 Serif(family.brief, if (family.brief.length > 17) 16f else 19f, 600, Modifier.covered(hidden && cover == Cover.english), lines = 1)
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { Txt(family.meaning, Modifier.weight(1f).covered(hidden && cover == Cover.chinese), size = 12f, color = Ink.soft, lines = 1); Txt("${family.words.size}", size = 12f, color = Ink.soft) }
             }

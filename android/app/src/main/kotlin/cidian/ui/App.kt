@@ -78,6 +78,11 @@ class MainActivity : ComponentActivity() {
 sealed interface Source {
     data class Unit(val id: Int) : Source
     data class Family(val id: Int) : Source
+    /** The name this list goes by in what the app remembers. */
+    fun name(book: Lexicon) = when (this) { is Unit -> "unit.$id"; is Family -> "family." + book.families[id].name }
+    companion object {
+        fun named(name: String, book: Lexicon): Source? = if (name.startsWith("unit.")) name.drop(5).toIntOrNull()?.takeIf { book.unit(it) != null }?.let(::Unit) else if (name.startsWith("family.")) book.families.indexOfFirst { it.name == name.drop(7) }.takeIf { it >= 0 }?.let(::Family) else null
+    }
     fun words(book: Lexicon) = when (this) { is Unit -> book.unit(id)?.w.orEmpty(); is Family -> book.families.getOrNull(id)?.words.orEmpty() }
 }
 sealed interface Route {
@@ -86,6 +91,7 @@ sealed interface Route {
     /** A word, and the list it was opened from, if any: then the neighbours are a swipe away. */
     data class Word(val index: Int, val from: Source?, val lookup: Boolean = true) : Route
     data object Study : Route
+    data class Cards(val list: DrillList) : Route
     data object Import : Route
     data object Account : Route
 }
@@ -130,6 +136,7 @@ private fun Pages(shelf: Shelf, book: Lexicon) {
                     is Route.Listing -> ListScreen(shelf, book, route.source)
                     is Route.Word -> WordScreen(shelf, book, route)
                     Route.Study -> StudyScreen(shelf, book)
+                    is Route.Cards -> DrillScreen(shelf, book, route.list)
                     Route.Import -> ImportScreen(shelf, book)
                     Route.Account -> AccountScreen(shelf)
                 }

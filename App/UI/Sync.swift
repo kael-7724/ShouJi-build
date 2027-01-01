@@ -84,9 +84,10 @@ private final class Straight: NSObject, URLSessionTaskDelegate {
     }
 
     /// Something changed here: up it goes in a moment, with whatever else is tapped until then.
-    func touch() {
+    /// A run of cards changes with every tap, so that waits for a longer pause.
+    func touch(after pause: Double = 1.2) {
         guard account != nil else { return }
-        later?.cancel(); later = Task { try? await Task.sleep(for: .seconds(1.2)); if !Task.isCancelled { await run() } }
+        later?.cancel(); later = Task { try? await Task.sleep(for: .seconds(pause)); if !Task.isCancelled { await run() } }
     }
     /// While the app is on screen, looks for news every so often. On the way out, what is left goes up at once.
     func watch(_ on: Bool) {
@@ -115,7 +116,7 @@ private final class Straight: NSObject, URLSessionTaskDelegate {
             }
             let (status, data) = reply!, answer = try await Task.detached { try Site.read(Ledger.Answer.self, status, data) }.value
             guard account == me else { return }
-            shelf?.take(answer, sent: ledger.dirty ? ledger.journal : nil); state = .done(.now)
+            shelf?.take(answer, sent: ledger.dirty ? ledger.journal.latest : nil); state = .done(.now)
         } catch let failure as Site.Failure {
             guard account == me else { return }
             if failure == .signedOut { expired = true }; state = .failed(failure.text)

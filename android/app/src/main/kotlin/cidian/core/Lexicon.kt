@@ -58,6 +58,8 @@ import kotlinx.serialization.json.Json
 enum class Kind(val title: String) { root("词根"), prefix("前缀"), suffix("后缀") }
 /** Words that share a root, a prefix or a suffix. */
 data class Family(val id: Int, val kind: Kind, val form: String, val meaning: String, val words: List<Int>) {
+    /** What it is remembered by: its number may be another one in the next word list, and two roots can be spelled alike. */
+    val name get() = "${kind.ordinal}.$form.$meaning"
     /** Short enough for a tile: three spellings at most. */
     val brief get() = form.split(" / ").let { if (it.size > 3) it.take(3).joinToString(" / ") + " …" else form }
     /** Of "con- / com- / col-" only the one this word begins with. */

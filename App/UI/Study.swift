@@ -1,18 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// The word sheet: words on the left, meanings on the right, a hundred at a time.
+/// The word sheet: words on one side, meanings on the other, a hundred at a time.
 struct StudyScreen: View {
     @Environment(Shelf.self) private var shelf
     let book: Lexicon, open: (Int) -> Void
     /// The batch on screen; -1 is everything forgotten.
     @AppStorage("study.page") private var page = 0
     @AppStorage("study.hide") private var cover = Cover.none
-    /// The row at the top when the sheet was last left.
-    @AppStorage("study.row") private var left = ""
+    /// Which side the words and the circles stand on.
+    @AppStorage("study.wordRight") private var wordRight = false
+    @AppStorage("study.markRight") private var markRight = false
+    @State private var drilling: DrillList?
     @State private var rows: [Card] = []
     @State private var top: String?
-    @State private var peeked: Set<String> = []
     /// Changes with every new set of rows, so the sheet starts from its top again.
     @State private var turn = 0
     @State private var width: CGFloat = 360
@@ -39,6 +40,9 @@ struct StudyScreen: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { importing = true } label: { Image(systemName: "plus") }.accessibilityLabel("添加单词")
                 Menu {
+                    Button(wordRight ? "单词放左边" : "单词放右边", systemImage: "arrow.left.arrow.right") { withAnimation(.easeOut(duration: 0.25)) { wordRight.toggle() }; Haptic.tap() }
+                    Button(markRight ? "标记放左边" : "标记放右边", systemImage: markRight ? "circle.lefthalf.filled" : "circle.righthalf.filled") { withAnimation(.easeOut(duration: 0.25)) { markRight.toggle() }; Haptic.tap() }
+                    Divider()
                     Button("复制这些单词", systemImage: "doc.on.doc") { UIPasteboard.general.string = rows.map(\.title).joined(separator: "\n"); Haptic.tap() }.disabled(rows.isEmpty)
                     Button("清空忘记标记", systemImage: "circle.slash") { clearing = true }.disabled(shelf.deck.forgotten.isEmpty)
                 } label: { Image(systemName: "ellipsis") }.accessibilityLabel("更多")
@@ -47,12 +51,16 @@ struct StudyScreen: View {
         .toolbarBackground(Color.paper, for: .navigationBar).toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $importing, onDismiss: { load(keeping: true) }) { ImportSheet(book: book).environment(shelf).tint(.ink).presentationBackground(Color.paper).presentationDragIndicator(.visible) }
         .confirmationDialog("清空全部 \(shelf.deck.forgotten.count) 个忘记标记？", isPresented: $clearing, titleVisibility: .visible) { Button("清空", role: .destructive) { withAnimation(.snappy) { shelf.deck.forgotten = [] }; if page < 0 { show(0) } } }
-        .onAppear { if rows.isEmpty { load(); if rows.contains(where: { $0.id == left }) { top = left } } else { load(keeping: true) } }
+        .onAppear { load(keeping: !rows.isEmpty) }
+        .fullScreenCover(item: $drilling) { DrillScreen(book: book, list: $0).environment(shelf) }
         .onChange(of: shelf.news) { arrived() }
-        .onChange(of: top) { _, now in if let now { left = now } }
+        .onChange(of: top) { _, now in if let now { shelf.places.rows[name] = now } }
     }
 
     // MARK: rows
+
+    /// The name this batch goes by in what the app remembers.
+    private var name: String { "study.\(page)" }
 
     private func load(keeping: Bool = false) {
         if page >= shelf.deck.pages { page = max(0, shelf.deck.pages - 1) }
@@ -60,26 +68,31 @@ struct StudyScreen: View {
         // Unmarking a word in the forgotten list leaves it in place until the list is opened again.
         if keeping, page < 0 { rows.removeAll { !shelf.owned.contains($0.id) }; return }
         rows = cards.compactMap { book.card($0, pick: shelf.deck.picks[$0]) }
-        if !keeping { peeked = []; top = rows.first?.id; turn += 1 }
+        // Every batch opens where it was last left.
+        if !keeping { let left = shelf.places.rows[name]; turn += 1; top = rows.contains { $0.id == left } ? left : rows.first?.id }
     }
     /// Another device changed something. The word at the top stays there if it is still in this batch.
     private func arrived() {
         if page >= shelf.deck.pages { load(); return }
         let next = (page < 0 ? rows.map(\.id).filter(shelf.owned.contains) : shelf.deck.page(page)).compactMap { book.card($0, pick: shelf.deck.picks[$0]) }
         guard next != rows else { return }
-        let here = top; rows = next; peeked.formIntersection(next.map(\.id)); turn += 1; top = next.contains { $0.id == here } ? here : next.first?.id
+        let here = top; rows = next; turn += 1; top = next.contains { $0.id == here } ? here : next.first?.id
     }
     /// Same place, other rows: their heights differ, so the sheet is laid out anew around the word at the top.
     private func pick(_ on: Bool, at card: String? = nil) {
         let here = card ?? top ?? rows.first?.id
         withAnimation(.easeOut(duration: 0.2)) {
-            picking = on; peeked = []
+            picking = on
             rows = rows.compactMap { book.card($0.id, pick: shelf.deck.picks[$0.id]) }
             turn += 1; top = here
         }
         Haptic.tap()
     }
-    private func show(_ index: Int) { withAnimation(.easeOut(duration: 0.2)) { page = index; load() }; Haptic.tap() }
+    private func show(_ index: Int) {
+        // The batch already on screen: back to its top.
+        if index == page { shelf.places.rows[name] = nil }
+        withAnimation(.easeOut(duration: 0.2)) { page = index; load() }; Haptic.tap()
+    }
 
     @ViewBuilder private var sheet: some View {
         if rows.isEmpty {
@@ -89,7 +102,7 @@ struct StudyScreen: View {
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { card in
                         if picking { PickRow(card: card, bits: book.bits(card.id)) { open(card.index) } } else {
-                        SheetRow(card: card, isForgotten: shelf.deck.forgotten.contains(card.id), hidesWord: cover == .english && !peeked.contains(card.id), hidesMeaning: cover == .chinese && !peeked.contains(card.id), left: min(width, 720) * 0.4,
+                        SheetRow(card: card, isForgotten: shelf.deck.forgotten.contains(card.id), hidesWord: cover == .english && !peeks(card), hidesMeaning: cover == .chinese && !peeks(card), wordWidth: min(width, 720) * 0.4 - 24, wordRight: wordRight, markRight: markRight,
                                  mark: { mark(card) }, tap: { tap(card) })
                             .contextMenu {
                                 Button("朗读", systemImage: "speaker.wave.2") { shelf.speak(card.spoken) }
@@ -115,8 +128,9 @@ struct StudyScreen: View {
     }
     private func tap(_ card: Card) {
         guard cover != .none else { open(card.index); return }
-        withAnimation(.easeOut(duration: 0.18)) { if peeked.remove(card.id) == nil { peeked.insert(card.id) } }
+        withAnimation(.easeOut(duration: 0.18)) { shelf.places.flip(card.id, in: cover.page("study")) }
     }
+    private func peeks(_ card: Card) -> Bool { shelf.peeks(card.id, in: cover.page("study")) }
 
     // MARK: controls
 
@@ -145,10 +159,11 @@ struct StudyScreen: View {
             Button { pick(false) } label: { HStack(spacing: 7) { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)); Text("选好了").font(.system(size: 15, weight: .medium)) }.foregroundStyle(Color.ink).padding(.horizontal, 24).frame(height: 50).glass(Capsule(), interactive: true) }
                 .buttonStyle(PressStyle()).accessibilityLabel("选好了").padding(.bottom, 8)
         } else {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 round("checklist", "选意思") { pick(true) }
-                CoverSwitch(cover: $cover, isSheet: true) { peeked = [] }.padding(5).glass(Capsule())
-                round("shuffle", "打乱全部单词") { withAnimation(.easeOut(duration: 0.25)) { shelf.deck.shuffle(); load() }; Haptic.tap() }
+                CoverSwitch(cover: $cover, isSheet: true, flipped: wordRight) { was in shelf.places.cover(was.page("study"), rows.map(\.id)) }.padding(5).glass(Capsule())
+                round("shuffle", "打乱全部单词") { withAnimation(.easeOut(duration: 0.25)) { shelf.deck.shuffle(); shelf.places.clear("study."); load() }; Haptic.tap() }
+                DrillButton { drilling = DrillList(id: name, cards: rows.map(\.id), isSheet: true) }
             }.padding(.bottom, 8)
         }
     }
@@ -203,26 +218,32 @@ struct PickRow: View {
 }
 
 struct SheetRow: View {
-    var card: Card, isForgotten: Bool, hidesWord: Bool, hidesMeaning: Bool, left: CGFloat
+    var card: Card, isForgotten: Bool, hidesWord: Bool, hidesMeaning: Bool, wordWidth: CGFloat, wordRight: Bool, markRight: Bool
     var mark: () -> Void, tap: () -> Void
     var body: some View {
         HStack(spacing: 0) {
-            Button(action: mark) {
-                Image(systemName: isForgotten ? "circle.fill" : "circle").font(.system(size: 19, weight: .light)).foregroundStyle(isForgotten ? Color.ink : Color.soft.opacity(0.7)).contentTransition(.symbolEffect(.replace)).frame(width: 48).frame(maxHeight: .infinity)
-            }.buttonStyle(PressStyle()).accessibilityLabel(isForgotten ? "取消标记 \(card.title)" : "标记忘了 \(card.title)")
+            if !markRight { circle }
             Button(action: tap) {
                 HStack(spacing: 12) {
-                    Text(card.title).font(.serif(20, 600)).lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.leading).modifier(Covered(on: hidesWord)).frame(width: left - 24, alignment: .leading)
-                    Text(card.meaning).font(.song(15)).lineSpacing(2).lineLimit(3).multilineTextAlignment(.leading).modifier(Covered(on: hidesMeaning)).frame(maxWidth: .infinity, alignment: .leading)
-                }.foregroundStyle(Color.ink).padding(.vertical, 10).padding(.trailing, 16).frame(minHeight: 54)
+                    if wordRight { meaning; word } else { word; meaning }
+                }.foregroundStyle(Color.ink).padding(.vertical, 10).padding(markRight ? .leading : .trailing, 16).frame(minHeight: 54)
             }
             .buttonStyle(PressStyle()).accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
             .accessibilityLabel(hidesWord ? "单词盖住了，\(card.meaning)" : hidesMeaning ? "\(card.title)，意思盖住了" : "\(card.title)，\(card.meaning)")
+            if markRight { circle }
         }
         .fixedSize(horizontal: false, vertical: true)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 16) }
     }
+    private var word: some View { Text(card.title).font(.serif(20, 600)).lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.leading).modifier(Covered(on: hidesWord)).frame(width: wordWidth, alignment: .leading) }
+    private var meaning: some View { Text(card.meaning).font(.song(15)).lineSpacing(2).lineLimit(3).multilineTextAlignment(.leading).modifier(Covered(on: hidesMeaning)).frame(maxWidth: .infinity, alignment: .leading) }
+    private var circle: some View {
+        Button(action: mark) {
+            Image(systemName: isForgotten ? "circle.fill" : "circle").font(.system(size: 19, weight: .light)).foregroundStyle(isForgotten ? Color.ink : Color.soft.opacity(0.7)).contentTransition(.symbolEffect(.replace)).frame(width: 48).frame(maxHeight: .infinity)
+        }.buttonStyle(PressStyle()).accessibilityLabel(isForgotten ? "取消标记 \(card.title)" : "标记忘了 \(card.title)")
+    }
 }
+
 /// Paste anything; the words the dictionary knows can go onto the sheet.
 struct ImportSheet: View {
     @Environment(Shelf.self) private var shelf

@@ -33,6 +33,13 @@ enum Route: Hashable {
 /// Where a list of words comes from.
 enum Source: Hashable {
     case unit(Int), family(Int)
+    /// The name this list goes by in what the app remembers.
+    func name(in book: Lexicon) -> String { switch self { case .unit(let id): "unit.\(id)"; case .family(let id): "family.\(book.families[id].name)" } }
+    init?(name: String, in book: Lexicon) {
+        if name.hasPrefix("unit."), let id = Int(name.dropFirst(5)), book.unit(id) != nil { self = .unit(id) }
+        else if name.hasPrefix("family."), let id = book.families.firstIndex(where: { $0.name == name.dropFirst(7) }) { self = .family(id) }
+        else { return nil }
+    }
     func words(in book: Lexicon) -> [Int] {
         switch self {
         case .unit(let id): book.unit(id)?.w ?? []

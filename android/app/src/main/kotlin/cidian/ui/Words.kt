@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -62,8 +63,9 @@ fun ListScreen(shelf: Shelf, book: Lexicon, source: Source) {
 
 @Composable
 private fun WordList(shelf: Shelf, book: Lexicon, source: Source, words: List<Int>, picked: Int?, open: (Int) -> Unit) {
-    val cover = shelf.cover("list"); var peeked by remember(cover) { mutableStateOf(emptySet<Int>()) }; var asking by remember { mutableStateOf(false) }
-    val fresh = words.map { book.entries[it].word }.filter { it !in shelf.owned }; val state = rememberLazyListState()
+    val cover = shelf.cover("list"); val page = remember(source) { source.name(book) }; var asking by remember { mutableStateOf(false) }
+    val fresh = words.map { book.entries[it].word }.filter { it !in shelf.owned }; val state = rememberLazyListState(remember(source) { words.indexOfFirst { book.entries[it].word == shelf.places.rows[page] }.coerceAtLeast(0) })
+    LaunchedEffect(state) { snapshotFlow { state.firstVisibleItemIndex }.collect { at -> words.getOrNull(at)?.let { shelf.places = shelf.places.left(page, book.entries[it].word) } } }
     LaunchedEffect(picked) { val at = words.indexOf(picked); if (at >= 0 && state.layoutInfo.visibleItemsInfo.let { v -> v.isNotEmpty() && v.none { it.index == at } }) state.animateScrollToItem(maxOf(0, at - 2)) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -71,10 +73,10 @@ private fun WordList(shelf: Shelf, book: Lexicon, source: Source, words: List<In
             TopBar(name, note, shelf::back) { Box(Modifier.height(44.dp).press(fresh.isNotEmpty()) { asking = true }.padding(horizontal = 14.dp), Alignment.Center) { Txt("全部添加", size = 15f, color = if (fresh.isEmpty()) Ink.soft.copy(alpha = 0.5f) else Ink.text) } }
             LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = LocalRoom.current.bottom + 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 items(words, { it }) { index ->
-                    val hidden = cover != Cover.none && index !in peeked; val entry = book.entries[index]; var menu by remember { mutableStateOf(false) }
+                    val hidden = cover != Cover.none && !shelf.peeks(book.entries[index].word, cover.page(page)); val entry = book.entries[index]; var menu by remember { mutableStateOf(false) }
                     Column(Modifier.widthIn(max = 720.dp).then(if (picked == index) Modifier.background(Ink.tile) else Modifier).padding(start = 20.dp, end = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f).press(onHold = { menu = true }) { if (cover == Cover.none) open(index) else { Haptic.tick(); peeked = if (index in peeked) peeked - index else peeked + index; if (picked != null) open(index) } }) {
+                            Box(Modifier.weight(1f).press(onHold = { menu = true }) { if (cover == Cover.none) open(index) else { Haptic.tick(); shelf.places = shelf.places.flip(entry.word, cover.page(page)); if (picked != null) open(index) } }) {
                                 WordRow(entry, hideEnglish = hidden && cover == Cover.english, hideChinese = hidden && cover == Cover.chinese)
                                 Menu(menu, { menu = false }, listOf(Triple(Icons.book, "打开词条") { open(index) }, Triple(Icons.speaker, "朗读") { shelf.speak(entry.spoken) }))
                             }
@@ -85,7 +87,10 @@ private fun WordList(shelf: Shelf, book: Lexicon, source: Source, words: List<In
                 }
             }
         }
-        CoverBar(cover, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 14.dp)) { shelf.cover("list", it) }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 14.dp), Arrangement.spacedBy(8.dp)) {
+            CoverBar(cover) { shelf.places = shelf.places.cover(cover.page(page)); shelf.cover("list", it) }
+            RoundButton(Icons.cards, "卡片") { Haptic.tap(); shelf.go(Route.Cards(DrillList(page, words.map { book.entries[it].word }, false))) }
+        }
     }
     if (asking) Ask("把这里的 ${fresh.size} 个词都加进单词表？", null, "添加 ${fresh.size} 个", { asking = false }) { shelf.change { it.add(fresh) }; Haptic.done() }
 }

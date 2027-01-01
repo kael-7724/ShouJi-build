@@ -43,17 +43,17 @@ fun Modifier.covered(on: Boolean) = composed {
 }
 
 /** Hides the English or the Chinese, floating at the bottom of a page. */
-@Composable fun CoverBar(cover: Cover, modifier: Modifier = Modifier, sheet: Boolean = false, onChange: (Cover) -> Unit) = CoverSwitch(cover, modifier.floating(CircleShape).padding(5.dp), sheet, onChange)
-/** The two buttons on their own. The dark half of the picture is the half that gets covered: left and right on the word sheet, top and bottom where the Chinese stands under the English. */
-@Composable fun CoverSwitch(cover: Cover, modifier: Modifier = Modifier, sheet: Boolean = false, onChange: (Cover) -> Unit) = Row(modifier, Arrangement.spacedBy(2.dp)) {
-    for (kind in listOf(Cover.english, Cover.chinese)) {
+@Composable fun CoverBar(cover: Cover, modifier: Modifier = Modifier, sheet: Boolean = false, flipped: Boolean = false, onChange: (Cover) -> Unit) = CoverSwitch(cover, modifier.floating(CircleShape).padding(5.dp), sheet, flipped, onChange)
+/** The two buttons on their own. The dark half of the picture is the half that gets covered: left and right on the word sheet, top and bottom where the Chinese stands under the English. [flipped]: the words stand on the right. */
+@Composable fun CoverSwitch(cover: Cover, modifier: Modifier = Modifier, sheet: Boolean = false, flipped: Boolean = false, onChange: (Cover) -> Unit) = Row(modifier, Arrangement.spacedBy(2.dp)) {
+    for (kind in if (flipped) listOf(Cover.chinese, Cover.english) else listOf(Cover.english, Cover.chinese)) {
         val on = cover == kind; val first = kind == Cover.english; val name = if (sheet) (if (first) "盖住单词" else "盖住意思") else if (first) "盖住英文" else "盖住中文"
         Box(Modifier.size(58.dp, 40.dp).press { Haptic.tap(); onChange(if (on) Cover.none else kind) }.background(if (on) Ink.text else androidx.compose.ui.graphics.Color.Transparent, CircleShape).semantics { selected = on; contentDescription = name }, Alignment.Center) {
-            Glyph(if (sheet) (if (first) Icons.coverLeft else Icons.coverRight) else if (first) Icons.coverTop else Icons.coverBottom, 23.dp, if (on) Ink.paper else Ink.text)
+            Glyph(if (sheet) (if (first != flipped) Icons.coverLeft else Icons.coverRight) else if (first) Icons.coverTop else Icons.coverBottom, 23.dp, if (on) Ink.paper else Ink.text)
         }
     }
 }
-@Composable fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) = Box(Modifier.size(50.dp).press(onClick = onClick, scale = 0.9f).floating(CircleShape).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 20.dp) }
+@Composable fun RoundButton(icon: ImageVector, label: String, faint: Boolean = false, onClick: () -> Unit) = Box(Modifier.size(50.dp).press(onClick = onClick, scale = 0.9f).floating(CircleShape).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 20.dp, if (faint) Ink.soft.copy(alpha = 0.4f) else Ink.text) }
 
 /** The bar at the top of a page: back, a title in the middle, and the page's own buttons. */
 @Composable fun TopBar(title: String, note: String? = null, onBack: (() -> Unit)?, tag: String? = null, buttons: @Composable RowScope.() -> Unit = {}) =

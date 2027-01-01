@@ -92,6 +92,8 @@ struct Family: Hashable, Sendable, Identifiable {
         var name: String { switch self { case .root: "词根"; case .prefix: "前缀"; case .suffix: "后缀" } }
     }
     var id: Int, kind: Kind, form: String, meaning: String, words: [Int]
+    /// What it is remembered by: its number may be another one in the next word list, and two roots can be spelled alike.
+    var name: String { "\(kind.rawValue).\(form).\(meaning)" }
     /// Short enough for a tile: three spellings at most.
     var brief: String { let forms = form.components(separatedBy: " / "); return forms.count > 3 ? forms.prefix(3).joined(separator: " / ") + " …" : form }
 }

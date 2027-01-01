@@ -2,7 +2,7 @@ import XCTest
 
 final class JourneyTests: XCTestCase {
     private var app: XCUIApplication!
-    override func setUp() { continueAfterFailure = true; app = XCUIApplication() }
+    override func setUp() { continueAfterFailure = true; app = XCUIApplication(); app.launchArguments = ["-last", ""] }
     private func shot(_ name: String) { let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture) }
     private func pause(_ seconds: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds)) }
     private func type(_ text: String) {
@@ -108,9 +108,45 @@ final class JourneyTests: XCTestCase {
         app.buttons["盖住中文"].firstMatch.tap(); pause(0.6); shot("64-word-chinese-covered"); app.buttons["盖住英文"].firstMatch.tap(); pause(0.6); shot("65-word-english-covered"); app.buttons["盖住英文"].firstMatch.tap(); pause(0.4); back(); back()
         study(); shot("66-sheet-untouched"); XCTAssertFalse(rows("label ENDSWITH '意思盖住了'").exists, "单词表也被盖住了")
     }
+    private func hidden() -> XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label ENDSWITH '意思盖住了'")) }
+    private var place: String { app.staticTexts["place"].label }
+    /// The sides of the sheet, what stays uncovered, and the place kept: over a page change, a trip home and a restart.
+    func testG_Places() {
+        start(); study(); app.buttons["盖住意思"].tap(); pause(0.6)
+        let word = hidden().element(boundBy: 1).label.replacingOccurrences(of: "，意思盖住了", with: ""); hidden().element(boundBy: 1).tap(); pause(0.5)
+        let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label ENDSWITH '意思盖住了'", word + "，")).firstMatch; XCTAssertTrue(open.exists, "没有翻开 \(word)")
+        for name in ["单词放右边", "标记放右边"] { app.buttons["更多"].tap(); pause(0.8); if name == "单词放右边" { shot("80-menu") }; app.buttons[name].tap(); pause(0.8) }
+        shot("81-sides"); XCTAssertGreaterThan(marks()[0].frame.minX, open.frame.minX + 100, "标记没有到右边")
+        back(); study(); XCTAssertTrue(open.exists, "回主页再进来，翻开的又盖住了"); shot("82-home-and-back")
+        app.swipeUp(); app.swipeUp(); pause(1.5); let left = place; XCTAssertNotEqual(left, "1 / 100")
+        app.buttons["第二批"].tap(); pause(0.8); XCTAssertEqual(place, "1 / 100"); app.swipeUp(); pause(1.2); let second = place
+        app.buttons["第一批"].tap(); pause(0.8); XCTAssertEqual(place, left, "换批回来位置丢了"); app.buttons["第二批"].tap(); pause(0.8); XCTAssertEqual(place, second, "第二批的位置丢了"); app.buttons["第一批"].tap(); pause(0.8)
+        back(); study(); XCTAssertEqual(place, left, "回主页再进来位置丢了"); shot("83-place"); pause(1)
+        // Closed for good: it opens on the sheet again, where it was.
+        app.terminate(); app.launchArguments = []; app.launch(); XCTAssertTrue(app.buttons["盖住意思"].waitForExistence(timeout: 30), "重开后没有回到单词表"); pause(1); shot("84-reopened"); XCTAssertEqual(place, left, "重开后位置丢了")
+        app.buttons["第一批"].tap(); pause(0.8); XCTAssertEqual(place, "1 / 100", "再点一下这一批应该回到开头"); XCTAssertTrue(open.exists, "重开后翻开的又盖住了"); shot("85-still-uncovered")
+        app.buttons["盖住意思"].tap(); pause(0.5); app.buttons["盖住意思"].tap(); pause(0.5); XCTAssertFalse(open.exists, "重新盖住应该全部盖上")
+        app.buttons["盖住意思"].tap(); back(); app.buttons["基础词"].tap(); pause(0.6); app.buttons["基础词 Unit 2，72 词"].tap(); pause(1); app.buttons["盖住中文"].tap(); pause(0.5)
+        app.swipeUp(); app.swipeUp(); pause(1.2); let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '添加 ' OR label ENDSWITH ' 已在单词表'")); let there = rows.allElementsBoundByIndex.map(\.label); shot("86-unit-left"); back(); pause(0.3); app.buttons["基础词 Unit 2，72 词"].tap(); pause(1); shot("87-unit-again"); XCTAssertEqual(rows.allElementsBoundByIndex.map(\.label), there, "单元里的位置丢了")
+    }
+    /// One word at a time.
+    func testH_Cards() {
+        start(); study(); app.buttons["卡片"].tap(); pause(1); shot("90-card"); let card = app.buttons["card"], passed = app.staticTexts["passed"]
+        XCTAssertEqual(passed.label, "0 / 100"); let first = card.label; card.tap(); pause(0.5); shot("91-turned"); XCTAssertTrue(card.label.hasPrefix(first + "，"), "没有显示意思"); card.tap(); pause(0.8); XCTAssertEqual(passed.label, "1 / 100"); XCTAssertNotEqual(card.label, first)
+        let lost = card.label; card.swipeRight(velocity: .fast); pause(0.9); shot("92-forgotten"); XCTAssertEqual(passed.label, "1 / 100", "滑走不算过关"); XCTAssertNotEqual(card.label, lost)
+        for _ in 0..<4 { XCTAssertNotEqual(card.label, lost, "回来得太早"); card.tap(); pause(0.4); card.tap(); pause(0.7) }; XCTAssertEqual(card.label, lost, "忘了的词没有再出现"); XCTAssertEqual(passed.label, "5 / 100")
+        card.swipeLeft(velocity: .fast); pause(0.9); XCTAssertNotEqual(card.label, lost, "往左滑没有用"); app.buttons["撤回"].tap(); pause(0.6); XCTAssertEqual(card.label, lost, "撤回没有用")
+        app.buttons["打开词条"].tap(); pause(1); XCTAssertTrue(app.staticTexts["word"].firstMatch.exists, "没有打开词条"); shot("93-entry"); back(); XCTAssertEqual(card.label, lost)
+        card.tap(); pause(0.6); let now = card.label; app.terminate(); app.launch(); study(); app.buttons["卡片"].tap(); pause(1); shot("94-reopened"); XCTAssertEqual(passed.label, "5 / 100", "重开后进度丢了"); XCTAssertEqual(card.label, now, "重开后不是同一张")
+        app.buttons["重置"].tap(); pause(0.8); shot("95-reset"); app.buttons.matching(identifier: "重置").allElementsBoundByIndex.last!.tap(); pause(0.8); XCTAssertEqual(passed.label, "0 / 100"); app.buttons["关闭"].tap(); pause(1); back()
+        app.buttons["词根"].tap(); pause(0.6); app.buttons.matching(NSPredicate(format: "label MATCHES '.*，.*，[0-9]+ 词'")).firstMatch.tap(); pause(1); shot("96-root"); app.buttons["卡片"].tap(); pause(1); card.tap(); pause(0.5); shot("97-root-card"); app.buttons["关闭"].tap(); pause(0.8); back()
+        // A short list to the very end.
+        let small = app.buttons.matching(NSPredicate(format: "label ENDSWITH '，3 词' OR label ENDSWITH '，4 词' OR label ENDSWITH '，5 词'")).firstMatch; for _ in 0..<12 where !small.isHittable { app.swipeUp() }; small.tap(); pause(1); app.buttons["卡片"].tap(); pause(1)
+        for _ in 0..<5 where card.exists { card.tap(); pause(0.4); card.tap(); pause(0.8) }; shot("98-all-passed"); XCTAssertTrue(app.staticTexts["全部过关"].exists, "没有全部过关"); app.buttons["再来一遍"].tap(); pause(0.8); XCTAssertTrue(card.exists, "没有重新开始")
+    }
     /// Signing in and syncing, against sites played on the device.
     func testF_Sync() {
-        app.launchArguments = ["-pretend"]; start(); app.buttons["登录同步"].tap(); pause(1); shot("70-account")
+        app.launchArguments += ["-pretend"]; start(); app.buttons["登录同步"].tap(); pause(1); shot("70-account")
         let name = app.textFields["手迹账号"], password = app.secureTextFields["密码"]; name.tap(); name.typeText("nobody"); password.tap(); password.typeText("wrong"); app.buttons["sign in"].tap()
         XCTAssertTrue(app.staticTexts["账号或密码不对。"].waitForExistence(timeout: 20), "密码不对没有说"); shot("71-wrong")
         name.tap(); name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "kael"); password.tap(); password.typeText("right"); app.buttons["sign in"].tap()

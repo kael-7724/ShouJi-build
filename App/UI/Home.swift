@@ -11,7 +11,12 @@ struct Home: View {
     @State private var showsAccount = false
     /// Hides the roots or what they mean on their overview.
     @AppStorage("family.cover") private var cover = Cover.none
-    @State private var peeked: Set<Int> = []
+
+    /// Opens on the word sheet or the list the app was last left on.
+    init(book: Lexicon) {
+        self.book = book; let last = UserDefaults.standard.string(forKey: "last") ?? ""
+        _path = State(initialValue: last == "study" ? [.study] : Source(name: last, in: book).map { [.list($0)] } ?? [])
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -26,6 +31,10 @@ struct Home: View {
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .onSubmit(of: .search) { if answered == query, let first = hits.first, first.kind == .exact || first.kind == .form { path.append(.word(first.index, from: nil)) } }
             .task(id: query) { await look() }
+            .onChange(of: path) { _, now in
+                let last = now.lazy.compactMap { route -> String? in switch route { case .study: "study"; case .list(let source): source.name(in: book); default: nil } }.last
+                UserDefaults.standard.set(last ?? "", forKey: "last")
+            }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .list(let source): ListScreen(book: book, source: source) { path.append($0) }
@@ -74,7 +83,7 @@ struct Home: View {
             }
             VStack(alignment: .leading, spacing: 16) {
                 ScrollView(.horizontal) { HStack(spacing: 20) { ForEach(0..<5, id: \.self, content: tab) }.padding(.horizontal, 20) }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal).padding(.horizontal, -20)
-                if shown < 2 { unitGrid } else { CoverSwitch(cover: $cover).onChange(of: shown) { peeked = [] }; familyGrid }
+                if shown < 2 { unitGrid } else { CoverSwitch(cover: $cover) { shelf.places.cover($0.page("families")) }; familyGrid }
             }
         }
         .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 40)
@@ -91,8 +100,8 @@ struct Home: View {
     private var familyGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 8)], spacing: 8) {
             ForEach(book.families.filter { $0.kind.rawValue == shown - 2 }) { family in
-                let hidden = cover != .none && !peeked.contains(family.id)
-                Button { if hidden { _ = withAnimation(.easeOut(duration: 0.18)) { peeked.insert(family.id) } } else { path.append(.list(.family(family.id))) } } label: {
+                let hidden = cover != .none && !shelf.peeks(family.name, in: cover.page("families"))
+                Button { if hidden { withAnimation(.easeOut(duration: 0.18)) { shelf.places.flip(family.name, in: cover.page("families")) } } else { path.append(.list(.family(family.id))) } } label: {
                     tile {
                         Text(family.brief).font(.serif(19, 600)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).modifier(Covered(on: hidden && cover == .english, fills: false))
                         HStack(spacing: 6) { Text(family.meaning).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).modifier(Covered(on: hidden && cover == .chinese, fills: false)); Text("\(family.words.count)").monospacedDigit() }.font(.system(size: 12)).foregroundStyle(Color.soft)
@@ -152,7 +161,10 @@ struct ListScreen: View {
     @State private var asking = false
     /// Only this page's own hide-and-check; it has nothing to do with the words being learned.
     @AppStorage("list.cover") private var cover = Cover.none
-    @State private var peeked: Set<Int> = []
+    @State private var drilling: DrillList?
+    @State private var top: String?
+    /// The name this list goes by in what the app remembers.
+    private var page: String { source.name(in: book) }
     private var words: [Int] { source.words(in: book) }
     private var fresh: [String] { words.map { book.entries[$0].word }.filter { !shelf.owned.contains($0) } }
     private var title: (name: String, note: String?) {
@@ -165,22 +177,27 @@ struct ListScreen: View {
         let fresh = fresh
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(words, id: \.self) { index in
-                    HStack(spacing: 0) {
-                        let hidden = cover != .none && !peeked.contains(index)
+                ForEach(words.map { book.entries[$0].word }, id: \.self) { word in
+                    let index = book.index(of: word)!
+                    VStack(spacing: 0) { HStack(spacing: 0) {
+                        let hidden = cover != .none && !shelf.peeks(word, in: cover.page(page))
                         Button {
                             guard cover != .none else { open(.word(index, from: source)); return }
-                            withAnimation(.easeOut(duration: 0.18)) { if peeked.remove(index) == nil { peeked.insert(index) } }
+                            withAnimation(.easeOut(duration: 0.18)) { shelf.places.flip(word, in: cover.page(page)) }
                         } label: { WordRow(entry: book.entries[index], hidesEnglish: hidden && cover == .english, hidesChinese: hidden && cover == .chinese) }.buttonStyle(PressStyle())
                             .contextMenu { if cover != .none { Button("打开词条", systemImage: "book") { open(.word(index, from: source)) } }; Button("朗读", systemImage: "speaker.wave.2") { shelf.speak(book.entries[index].spoken) } }
-                        AddButton(card: book.entries[index].word).padding(.leading, 4)
-                    }
-                    Divider().overlay(Color.line)
+                        AddButton(card: word).padding(.leading, 4)
+                    }; Divider().overlay(Color.line) }.padding(.leading, 20).padding(.trailing, 8)
                 }
-            }.padding(.leading, 20).padding(.trailing, 8).padding(.bottom, 40).column()
+            }.scrollTargetLayout().padding(.bottom, 40).column()
         }
+        .scrollPosition(id: $top, anchor: .top)
+        .onAppear { if top == nil { top = shelf.places.rows[page] } }.onChange(of: top) { _, now in if let now { shelf.places.rows[page] = now } }
+        .fullScreenCover(item: $drilling) { DrillScreen(book: book, list: $0).environment(shelf) }
         .page().navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) { CoverBar(cover: $cover) }.onChange(of: cover) { peeked = [] }
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 8) { CoverSwitch(cover: $cover) { shelf.places.cover($0.page(page)) }.padding(5).glass(Capsule()); DrillButton { drilling = DrillList(id: page, cards: words.map { book.entries[$0].word }) } }.padding(.bottom, 8)
+        }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {

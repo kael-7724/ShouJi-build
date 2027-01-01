@@ -13,10 +13,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cidian.core.Core
 import cidian.core.Deck
+import cidian.core.Drill
 import cidian.core.Journal
 import cidian.core.Ledger
 import cidian.core.Lemmatizer
 import cidian.core.Lexicon
+import cidian.core.Places
 import cidian.core.Sample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,10 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Which language is hidden on a page. */
-enum class Cover { none, english, chinese }
+enum class Cover { none, english, chinese;
+    /** The name under which a page remembers what was uncovered. */
+    fun page(name: String) = "$name.${this.name}"
+}
 
 /** What the whole app shares: the word list, the words being learned, the pages that are open, and the voice. */
 class Shelf(private val app: Context) {
@@ -63,11 +68,28 @@ class Shelf(private val app: Context) {
     private val covers = listOf("list", "word", "study", "family").associateWith { number("cover.$it") }
     fun cover(page: String) = Cover.entries[covers.getValue(page).intValue.coerceIn(0, 2)]
     fun cover(page: String, value: Cover) { covers.getValue(page).intValue = value.ordinal; prefs.edit().putInt("cover.$page", value.ordinal).apply() }
-    /** The row at the top when the sheet was last left. */
-    var row: String get() = prefs.getString("row", "")!!; set(v) { prefs.edit().putString("row", v).apply() }
+    /** Which side of the sheet the words and the circles stand on. */
+    private val sides = listOf("word", "mark").associateWith { mutableStateOf(prefs.getBoolean("right.$it", false)) }
+    fun right(what: String) = sides.getValue(what).value
+    fun right(what: String, on: Boolean) { sides.getValue(what).value = on; prefs.edit().putBoolean("right.$what", on).apply() }
 
-    fun go(route: Route) { if (path.last() != route) path += route }
-    fun back() { if (path.size > 1) path.removeAt(path.lastIndex) }
+    /** What is uncovered and where each page was left; for this device only. */
+    private val spots = AtomicFile(File(app.filesDir, "places.json"))
+    var places = runCatching { json.decodeFromString<Places>(spots.readFully().decodeToString()) }.getOrDefault(Places())
+        set(v) { if (v != field) { field = v; if (uncovered != v.peeks) uncovered = v.peeks; disk.execute { write(spots, "places") { json.encodeToString(Places.serializer(), v) } } } }
+
+    /** Kept apart, so that scrolling draws nothing again. */
+    private var uncovered by mutableStateOf(places.peeks)
+    fun peeks(row: String, page: String) = uncovered[page]?.contains(row) == true
+
+    /** The run through each list, as it was left. */
+    var drills by mutableStateOf<Map<String, Drill>>(emptyMap()); private set
+    fun keep(drill: Drill, list: String) { val now = ledger ?: return; val next = now.journal.record(drill, list); if (next === now.journal) return; keep(now.copy(journal = next, dirty = true)); sync.touch(6000) }
+
+    fun go(route: Route) { if (path.last() != route) { path += route; note() } }
+    fun back() { if (path.size > 1) { path.removeAt(path.lastIndex); note() } }
+    /** The app opens again on the word sheet or the list it was last left on. */
+    private fun note() { val book = book ?: return; prefs.edit().putString("last", path.mapNotNull { if (it == Route.Study) "study" else (it as? Route.Listing)?.source?.name(book) }.lastOrNull()).apply() }
 
     private var opening = false
     fun open() {
@@ -79,6 +101,7 @@ class Shelf(private val app: Context) {
             first = withContext(Dispatchers.Default) { text("batch.txt").lines().mapNotNull { line -> line.trim().takeIf(String::isNotEmpty)?.let { loaded.match(it, false) } }.distinct() }
             keep(saved ?: Ledger(Journal.start(first), owner = sync.account?.uid))
             cores = withContext(Dispatchers.Default) { runCatching { json.decodeFromString<Map<String, List<Core>>>(text("cores.json")) }.getOrElse { Log.w("CiDian", "no cores", it); emptyMap() } }
+            val last = prefs.getString("last", null); if (path.size == 1 && last != null) (if (last == "study") Route.Study else Source.named(last, loaded)?.let(Route::Listing))?.let { path += it }
             book = loaded
             samples = withContext(Dispatchers.Default) { runCatching { Sample.read(text("examples.json")) }.getOrElse { Log.w("CiDian", "no examples", it); emptyMap() } }
         }
@@ -99,10 +122,12 @@ class Shelf(private val app: Context) {
         if (next == ledger) return
         ledger = next; val shown = next.journal.deck
         if (shown != deck) { if (shown.cards != deck.cards) owned = shown.cards.toHashSet(); deck = shown }
-        disk.execute { val out = file.startWrite(); try { out.write(json.encodeToString(Ledger.serializer(), next).toByteArray()); file.finishWrite(out) } catch (e: Exception) { file.failWrite(out); Log.w("CiDian", "sheet not saved", e) } }
+        drills = next.journal.drills.mapValues { it.value.v }
+        disk.execute { write(file, "sheet") { json.encodeToString(Ledger.serializer(), next) } }
     }
+    private fun write(file: AtomicFile, name: String, text: () -> String) { val out = file.startWrite(); try { out.write(text().toByteArray()); file.finishWrite(out) } catch (e: Exception) { file.failWrite(out); Log.w("CiDian", "$name not saved", e) } }
     fun enter(uid: String) { ledger?.let { keep(it.enter(uid, first)) } }
-    fun take(answer: Ledger.Answer, sent: Journal?) { ledger?.let { keep(it.take(answer, sent)) } }
+    fun take(answer: Ledger.Answer, sent: Long?) { ledger?.let { keep(it.take(answer, sent)) } }
 
     fun remember(word: String) { if (recent.firstOrNull() != word) keep((listOf(word) + (recent - word)).take(20)) }
     fun forgetAll() = keep(emptyList())

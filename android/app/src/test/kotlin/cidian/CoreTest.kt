@@ -25,6 +25,23 @@ class CoreTest {
         val card = cards.first { !it.startsWith("~") && book.bits(it).size > 1 }; val bit = book.bits(card)[1]; var d = deck.toggle(bit.id, card).write(" 自己写 ", card)
         assertTrue(book.card(card, d.picks[card])!!.meaning.endsWith(bit.text + "；自己写")); d = d.write("第二个;第三个", card); assertEquals(listOf("自己写", "第二个", "第三个"), d.picks[card]!!.words); d = d.write("改过", card, "第二个"); assertEquals("自己写；改过；第三个", d.picks[card]!!.own); for (w in d.picks[card]!!.words) d = d.write("", card, w); d = d.toggle(bit.id, card); assertTrue(d.picks.isEmpty())
     }
+    @Test fun drill() {
+        val cards = (0 until 20).map { "c$it" }; var run = Drill.start(cards); assertEquals(cards.toSet(), run.all.toSet()); assertNotEquals(cards, run.all); assertTrue(run.isFresh)
+        val a = run.current!!; run = run.copy(shown = true); assertFalse(run.isFresh); run = run.pass(); assertEquals(1, run.done); assertFalse(run.shown || a in run.left)
+        val b = run.current!!; run = run.forget(); assertEquals(4, run.left.indexOf(b)); assertEquals(1, run.done); repeat(4) { run = run.pass() }
+        assertEquals(b, run.current); run = run.pass(); assertEquals(14, run.left.indexOf(b)); assertEquals(5, run.done); var steps = 0; while (run.current != null && steps++ < 99) run = run.pass(); assertEquals(20, run.done); assertEquals(15, steps)
+        var last = Drill.start(listOf("x")).forget(); assertEquals("x", last.current); last = last.pass().pass(); assertNull(last.current)
+        var grown = Drill.start(listOf("a", "b")).pass().follow(listOf("a", "b", "c")) { true }; assertEquals(3, grown.all.size); assertEquals("c", grown.left.last()); assertEquals(1, grown.done)
+        grown = grown.follow(listOf("a", "z")) { it != "c" }; assertEquals(setOf("a", "b"), grown.all.toSet())
+        var places = Places().flip("x", "p").flip("y", "p").flip("x", "p"); assertTrue(places.has("y", "p") && !places.has("x", "p")); places = places.cover("p", listOf("y")); assertEquals(Places(), places)
+        assertEquals(Places(rows = mapOf("unit.1" to "r")), Places().left("study.0", "q").left("unit.1", "r").flip("z", "study.english").clear("study."))
+        // Files written before 1.4 must still open, and only what is new goes up.
+        val old = Site.json.decodeFromString<Ledger>("""{"journal":{"cards":{"a":{"on":true,"t":0}},"forgot":{},"picks":{},"order":{"ids":["a"],"t":0}},"rev":3,"owner":"u","dirty":false}""")
+        assertEquals(3, old.rev); assertNull(old.seen); assertEquals(listOf("a"), old.journal.deck.cards)
+        var ledger = old.copy(journal = old.journal.record(run, "unit.1"), dirty = true); assertEquals(1, ledger.news.cards.size); ledger = ledger.take(Ledger.Answer(4), ledger.journal.latest); assertFalse(ledger.dirty); assertEquals(Journal(), ledger.news)
+        ledger = ledger.copy(journal = ledger.journal.record(run.copy(shown = true), "unit.1"), dirty = true); assertEquals(setOf("unit.1"), ledger.news.drills.keys); assertTrue(ledger.news.cards.isEmpty()); assertTrue(ledger.take(Ledger.Answer(5), ledger.journal.latest - 1).dirty)
+        val there = Site.json.decodeFromString<Journal>(Site.json.encodeToString(Journal.serializer(), ledger.journal)); assertEquals(ledger.journal, old.journal.merge(there)); assertNull(ledger.take(Ledger.Answer(1), null).seen)
+    }
     @Test fun samples() {
         val file = File(root, "examples.json"); if (!file.exists()) return; val all = Sample.read(file.readText())
         for (e in book.entries) { val l = all[e.word]; assertNotNull(e.word, l); assertEquals(e.word, e.senses.size, l!!.size); for (s in l) if (s != null) { assertEquals(s.chinese, 1, s.chinese.split("**").size % 2); assertTrue(s.english, "**" in s.english && "**" in s.chinese) } }
