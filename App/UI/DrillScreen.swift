@@ -29,6 +29,8 @@ struct DrillScreen: View {
     @State private var turn = 0
     /// The finger has moved too far for a tap; nil while no finger is down.
     @State private var dragging: Bool?
+    /// True while a finger is down; the system takes it back even when it cuts a touch short.
+    @GestureState private var isTouching = false
     /// Starts the clock again after the stage came to rest.
     @State private var beat = 0
 
@@ -151,6 +153,7 @@ struct DrillScreen: View {
     private var touch: some View {
         Color.clear.contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .updating($isTouching) { _, on, _ in on = true }
                 .onChanged { at in
                     let move = at.translation; if dragging == nil { dragging = false; beat += 1 }; stage.touch(true, x: table.minX + at.location.x)
                     if dragging == false, hypot(move.width, move.height) > 12 { dragging = true }
@@ -162,6 +165,7 @@ struct DrillScreen: View {
                     else if abs(move) > 90 || abs(far) > 240, abs(move) > abs(at.translation.height), move * far > 0 { forget(move > 0 ? 1 : -1) }
                     else { stage.release(); withAnimation(.snappy) { slide = 0 } }
                 })
+            .onChange(of: isTouching) { _, now in if !now, dragging != nil { dragging = nil; stage.touch(false); stage.release(); if !leaving { withAnimation(.snappy) { slide = 0 } } } }
             .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityIdentifier("card")
             .accessibilityLabel(card.map { run.shown ? "\($0.title)，\(meaning($0))" : $0.title } ?? "")
             .accessibilityAction { tap(CGPoint(x: table.midX, y: table.midY)) }.accessibilityAction(named: "忘了") { forget(1) }
