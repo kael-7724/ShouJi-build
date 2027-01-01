@@ -73,6 +73,10 @@ class Shelf(private val app: Context) {
     fun right(what: String) = sides.getValue(what).value
     fun right(what: String, on: Boolean) { sides.getValue(what).value = on; prefs.edit().putBoolean("right.$what", on).apply() }
 
+    /** The words on the cards dance; otherwise they are printed large and stand still. */
+    private val livelyState = mutableStateOf(prefs.getBoolean("lively", true))
+    var lively get() = livelyState.value; set(v) { livelyState.value = v; prefs.edit().putBoolean("lively", v).apply() }
+
     /** What is uncovered and where each page was left; for this device only. */
     private val spots = AtomicFile(File(app.filesDir, "places.json"))
     var places = runCatching { json.decodeFromString<Places>(spots.readFully().decodeToString()) }.getOrDefault(Places())

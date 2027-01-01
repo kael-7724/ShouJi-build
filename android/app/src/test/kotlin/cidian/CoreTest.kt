@@ -42,6 +42,19 @@ class CoreTest {
         ledger = ledger.copy(journal = ledger.journal.record(run.copy(shown = true), "unit.1"), dirty = true); assertEquals(setOf("unit.1"), ledger.news.drills.keys); assertTrue(ledger.news.cards.isEmpty()); assertTrue(ledger.take(Ledger.Answer(5), ledger.journal.latest - 1).dirty)
         val there = Site.json.decodeFromString<Journal>(Site.json.encodeToString(Journal.serializer(), ledger.journal)); assertEquals(ledger.journal, old.journal.merge(there)); assertNull(ledger.take(Ledger.Answer(1), null).seen)
     }
+    /** The movements of both apps, number for number; the Swift ones are written by Tests/main.swift. */
+    @Test fun motion() {
+        val file = File(System.getenv("CIDIAN_MOTION") ?: return); val lines = file.readLines().iterator(); var n = 0
+        fun same(name: String, p: Pose) {
+            val parts = lines.next().split(" "); assertEquals(name, parts.take(4).joinToString(" ")); val mine = p.all; for ((i, x) in parts.drop(4).withIndex()) assertEquals(name, x.toDouble(), mine[i], 2e-5); n++
+        }
+        for (seed in listOf(3, 77)) for (i in 0 until 9) { val l = Motion.Letter(i, 9, (i - 4) * 0.56, 3.7, seed); for (step in -1 until 60) { val t = step * 0.0437
+            for (k in Motion.Enter.entries) same("enter $k $i $step", Motion.enter(k, l, t)); for (k in Motion.Idle.entries) same("idle $k $i $step", Motion.idle(k, l, t * 3)); for (k in Motion.Turn.entries) same("turn $k $i $step", Motion.turn(k, l, t)); for (k in Motion.Gloss.entries) same("gloss $k $i $step", Motion.gloss(k, l, t))
+            for (k in Motion.Pass.entries) same("pass $k $i $step", Motion.pass(k, l, t, -3.1, -6.4)); for (k in Motion.Lose.entries) same("lose $k $i $step", Motion.lose(k, l, t, if (i % 2 == 0) 1.0 else -1.0)) } }
+        assertFalse(lines.hasNext()); println("motions compared: $n")
+        assertEquals(listOf("履", "行", "（任", "务、", "责", "任）"), Lines.pieces("履行（任务、责任）")); assertEquals(listOf("adj. ", "高", "效"), Lines.pieces("adj. 高效"))
+        assertEquals(74.0 to listOf("take the", "place of"), Lines.fit("take the place of", 300.0, 200.0, 100.0, 20.0, 1.0) { it.length * 0.5 })
+    }
     @Test fun samples() {
         val file = File(root, "examples.json"); if (!file.exists()) return; val all = Sample.read(file.readText())
         for (e in book.entries) { val l = all[e.word]; assertNotNull(e.word, l); assertEquals(e.word, e.senses.size, l!!.size); for (s in l) if (s != null) { assertEquals(s.chinese, 1, s.chinese.split("**").size % 2); assertTrue(s.english, "**" in s.english && "**" in s.chinese) } }

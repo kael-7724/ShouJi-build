@@ -109,6 +109,8 @@ final class JourneyTests: XCTestCase {
         study(); shot("66-sheet-untouched"); XCTAssertFalse(rows("label ENDSWITH '意思盖住了'").exists, "单词表也被盖住了")
     }
     private func hidden() -> XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label ENDSWITH '意思盖住了'")) }
+    /// The chip, not the button at the end of the sheet that is called the same.
+    private func batch(_ name: String) { app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
     private var place: String { app.staticTexts["place"].label }
     /// The sides of the sheet, what stays uncovered, and the place kept: over a page change, a trip home and a restart.
     func testG_Places() {
@@ -119,8 +121,8 @@ final class JourneyTests: XCTestCase {
         shot("81-sides"); XCTAssertGreaterThan(marks()[0].frame.minX, open.frame.minX + 100, "标记没有到右边")
         back(); study(); XCTAssertTrue(open.exists, "回主页再进来，翻开的又盖住了"); shot("82-home-and-back")
         app.swipeUp(); app.swipeUp(); pause(1.5); let left = place; XCTAssertNotEqual(left, "1 / 100")
-        app.buttons["第二批"].tap(); pause(0.8); XCTAssertEqual(place, "1 / 100"); app.swipeUp(); pause(1.2); let second = place
-        app.buttons["第一批"].tap(); pause(0.8); XCTAssertEqual(place, left, "换批回来位置丢了"); app.buttons["第二批"].tap(); pause(0.8); XCTAssertEqual(place, second, "第二批的位置丢了"); app.buttons["第一批"].tap(); pause(0.8)
+        batch("第二批"); pause(0.8); XCTAssertEqual(place, "1 / 100"); app.swipeUp(); pause(1.2); let second = place
+        app.buttons["第一批"].tap(); pause(0.8); XCTAssertEqual(place, left, "换批回来位置丢了"); batch("第二批"); pause(0.8); XCTAssertEqual(place, second, "第二批的位置丢了"); app.buttons["第一批"].tap(); pause(0.8)
         back(); study(); XCTAssertEqual(place, left, "回主页再进来位置丢了"); shot("83-place"); pause(1)
         // Closed for good: it opens on the sheet again, where it was.
         app.terminate(); app.launchArguments = []; app.launch(); XCTAssertTrue(app.buttons["盖住意思"].waitForExistence(timeout: 30), "重开后没有回到单词表"); pause(1); shot("84-reopened"); XCTAssertEqual(place, left, "重开后位置丢了")
@@ -137,6 +139,9 @@ final class JourneyTests: XCTestCase {
         for _ in 0..<4 { XCTAssertNotEqual(card.label, lost, "回来得太早"); card.tap(); pause(0.4); card.tap(); pause(0.7) }; XCTAssertEqual(card.label, lost, "忘了的词没有再出现"); XCTAssertEqual(passed.label, "5 / 100")
         card.swipeLeft(velocity: .fast); pause(0.9); XCTAssertNotEqual(card.label, lost, "往左滑没有用"); app.buttons["撤回"].tap(); pause(0.6); XCTAssertEqual(card.label, lost, "撤回没有用")
         app.buttons["打开词条"].tap(); pause(1); XCTAssertTrue(app.staticTexts["word"].firstMatch.exists, "没有打开词条"); shot("93-entry"); back(); XCTAssertEqual(card.label, lost)
+        // The movements off: the same card, printed.
+        app.buttons["动效"].tap(); pause(0.8); shot("93-printed"); XCTAssertEqual(card.label, lost); card.tap(); pause(0.5); shot("93-printed-turned"); XCTAssertTrue(card.label.hasPrefix(lost + "，")); card.swipeLeft(velocity: .fast); pause(0.9); shot("93-printed-next"); XCTAssertNotEqual(card.label, lost, "关掉动效后滑动没有用"); app.buttons["撤回"].tap(); pause(0.6); XCTAssertTrue(card.label.hasPrefix(lost + "，"), "关掉动效后撤回没有用")
+        app.buttons["动效"].tap(); pause(2); shot("93-dancing-again"); app.buttons["重置"].tap(); pause(0.8); app.buttons.matching(identifier: "重置").allElementsBoundByIndex.last!.tap(); pause(1.5); for _ in 0..<5 { card.tap(); pause(0.3); card.tap(); pause(0.5) }; shot("93-streak"); XCTAssertEqual(passed.label, "5 / 100")
         card.tap(); pause(0.6); let now = card.label; app.terminate(); app.launch(); study(); app.buttons["卡片"].tap(); pause(1); shot("94-reopened"); XCTAssertEqual(passed.label, "5 / 100", "重开后进度丢了"); XCTAssertEqual(card.label, now, "重开后不是同一张")
         app.buttons["重置"].tap(); pause(0.8); shot("95-reset"); app.buttons.matching(identifier: "重置").allElementsBoundByIndex.last!.tap(); pause(0.8); XCTAssertEqual(passed.label, "0 / 100"); app.buttons["关闭"].tap(); pause(1); back()
         app.buttons["词根"].tap(); pause(0.6); app.buttons.matching(NSPredicate(format: "label MATCHES '.*，.*，[0-9]+ 词'")).firstMatch.tap(); pause(1); shot("96-root"); app.buttons["卡片"].tap(); pause(1); card.tap(); pause(0.5); shot("97-root-card"); app.buttons["关闭"].tap(); pause(0.8); back()

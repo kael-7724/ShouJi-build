@@ -124,6 +124,16 @@ extension Entry {
 extension Lexicon {
     static func phraseCard(_ phrase: String) -> String { "~" + plain(phrase) }
 
+    /// The word and the number of the meaning a card is mostly about: the first one chosen, or the one that matters most.
+    func lead(_ id: String, pick: Pick?) -> (index: Int, number: Int)? {
+        let n = pick.flatMap { pick in bits(id).first { pick.bits.contains($0.id) }?.sense }
+        if id.hasPrefix("~") {
+            guard let uses = phraseUses[String(id.dropFirst())], uses.indices.contains(n ?? 0) else { return nil }; let use = uses[n ?? 0]
+            return entries[use.index].senses.firstIndex(of: use.sense).map { (use.index, $0) }
+        }
+        guard let index = index(of: id) else { return nil }; let all = entries[index].senses, own = all.filter { $0.phrase == nil }, plain = own.isEmpty ? all : own, k = n ?? plain.firstIndex(where: \.isKey) ?? 0
+        return plain.indices.contains(k) ? all.firstIndex(of: plain[k]).map { (index, $0) } : nil
+    }
     /// Every meaning of a card, in the order of the list.
     func bits(_ id: String) -> [Bit] {
         let senses: [Sense] = id.hasPrefix("~") ? (phraseUses[String(id.dropFirst())] ?? []).map(\.sense) : (index(of: id).map { place in

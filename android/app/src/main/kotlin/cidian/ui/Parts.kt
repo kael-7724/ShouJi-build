@@ -53,7 +53,7 @@ fun Modifier.covered(on: Boolean) = composed {
         }
     }
 }
-@Composable fun RoundButton(icon: ImageVector, label: String, faint: Boolean = false, onClick: () -> Unit) = Box(Modifier.size(50.dp).press(onClick = onClick, scale = 0.9f).floating(CircleShape).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 20.dp, if (faint) Ink.soft.copy(alpha = 0.4f) else Ink.text) }
+@Composable fun RoundButton(icon: ImageVector, label: String, faint: Boolean = false, on: Boolean = false, onClick: () -> Unit) = Box(Modifier.size(50.dp).press(onClick = onClick, scale = 0.9f).floating(CircleShape).then(if (on) Modifier.background(Ink.text, CircleShape) else Modifier).semantics { contentDescription = label; if (on) selected = true }, Alignment.Center) { Glyph(icon, 20.dp, if (on) Ink.paper else if (faint) Ink.soft.copy(alpha = 0.4f) else Ink.text) }
 
 /** The bar at the top of a page: back, a title in the middle, and the page's own buttons. */
 @Composable fun TopBar(title: String, note: String? = null, onBack: (() -> Unit)?, tag: String? = null, buttons: @Composable RowScope.() -> Unit = {}) =

@@ -175,6 +175,13 @@ class Lexicon(json: String, roots: String?, private val lemmas: Lemmatizer) {
         val index = byWord[id] ?: return null; val e = entries[index]
         return Card(id, e.word, recall(e, false), index, e.spoken)
     }
+    /** The word and the number of the meaning a card is mostly about: the first one chosen, or the one that matters most. */
+    fun lead(id: String, pick: Pick?): Pair<Int, Int>? {
+        val n = pick?.let { p -> bits(id).firstOrNull { it.id in p.bits }?.sense }
+        if (id.startsWith("~")) { val use = phraseUses[id.drop(1)]?.let { it.getOrNull(n ?: 0) } ?: return null; return use.index to entries[use.index].senses.indexOf(use.sense) }
+        val index = byWord[id] ?: return null; val all = entries[index].senses; val plain = all.filter { it.phrase == null }.ifEmpty { all }
+        return index to all.indexOf(plain.getOrNull(n ?: plain.indexOfFirst { it.isKey }.coerceAtLeast(0)) ?: return null)
+    }
     /** Every meaning of a card, in the order of the list. */
     fun bits(id: String): List<Bit> {
         val senses = if (id.startsWith("~")) phraseUses[id.drop(1)].orEmpty().map { it.sense } else byWord[id]?.let { i -> entries[i].senses.filter { it.phrase == null }.ifEmpty { entries[i].senses } }.orEmpty()

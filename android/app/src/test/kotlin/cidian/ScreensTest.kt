@@ -17,6 +17,9 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import cidian.core.Kind
+import cidian.core.Lines
+import cidian.core.Motion
+import cidian.core.Stage
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import cidian.core.Site
@@ -49,7 +52,10 @@ class ScreensTest {
         RuntimeEnvironment.setQualifiers("+zh-rCN-" + quality[device]!!.let { if (dark) it.replace(Regex("-(x+hdpi)$"), "-night-$1") else it }); base.evaluate()
     } } }.around(compose)
 
-    private fun settle(ms: Long = 900) { val until = System.currentTimeMillis() + ms; compose.mainClock.autoAdvance = false; while (System.currentTimeMillis() < until) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32)); compose.mainClock.advanceTimeBy(32); Thread.sleep(5) } }
+    private fun settle(ms: Long = 900) { val until = System.currentTimeMillis() + ms; compose.mainClock.autoAdvance = false; while (System.currentTimeMillis() < until) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32)); compose.mainClock.advanceTimeBy(32); breathe(); Thread.sleep(5) } }
+    /** Nothing is drawn here between two pictures, and the stage only moves on when it is drawn. */
+    private val scrap by lazy { android.graphics.Bitmap.createBitmap(compose.activity.window.decorView.width, compose.activity.window.decorView.height, android.graphics.Bitmap.Config.ARGB_8888) }
+    private fun breathe() { if (shelf.path.last() is Route.Cards) compose.runOnUiThread { compose.activity.window.decorView.draw(android.graphics.Canvas(scrap)) } }
     private fun shot(name: String) = captureScreenRoboImage("build/shots/$device${if (dark) "-dark" else ""}-$name.png")
     private fun tap(label: String) { compose.onAllNodes(hasContentDescription(label)).onFirst().performClick(); settle() }
     private fun starts(label: String) = androidx.compose.ui.test.SemanticsMatcher("starts with $label") { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.any { it.startsWith(label) } == true }
@@ -85,16 +91,38 @@ class ScreensTest {
         back(); tap("背单词"); assertTrue(shelf.peeks(row, "study.chinese")); shot("51-still-uncovered"); tap("盖住意思"); assertFalse("turning it off covers them for the next time", shelf.peeks(row, "study.chinese"))
         compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).let { all -> all[all.fetchSemanticsNodes().size - 1] }.performScrollToIndex(40); settle(400); val left = shelf.places.rows["study.0"]; assertEquals(shelf.deck.cards[40], left); tap("第二批"); assertEquals(shelf.deck.cards[100], shelf.places.rows["study.1"]); tap("第一批"); assertEquals(left, shelf.places.rows["study.0"]); shot("52-place-kept")
         back(); tap("背单词"); assertEquals(left, shelf.places.rows["study.0"]); tap("第一批"); assertEquals(shelf.deck.cards[0], shelf.places.rows["study.0"])
-        tap("卡片"); shot("53-card"); val list = "study.0"; assertNull(shelf.drills[list])
+        tap("卡片"); settle(4000); shot("53-card"); val list = "study.0"; assertNull(shelf.drills[list])
         fun run() = shelf.drills.getValue(list)
         compose.onRoot().performTouchInput { click(center) }; settle(); val first = run().current!!; assertTrue(run().shown); shot("54-card-turned"); compose.onRoot().performTouchInput { click(center) }; settle(); assertEquals(1, run().done); assertFalse(first in run().left)
         val second = run().current!!; compose.onRoot().performTouchInput { swipe(center, center + Offset(width * 0.3f, 0f), 160) }; settle(); assertEquals("swiped: back after four", 4, run().left.indexOf(second)); assertEquals(1, run().done)
-        compose.onRoot().performTouchInput { down(center); moveBy(Offset(-60.dp.toPx(), 0f)) }; settle(200); shot("55-card-dragged"); compose.onRoot().performTouchInput { up() }; settle(); assertEquals("a small push is nothing", 1, run().lapses.size)
-        tap("撤回"); assertEquals(second, run().current); assertTrue(run().lapses.isEmpty()); val kept = run(); tap("打开词条"); back(); assertEquals(kept, run()); back(); tap("卡片"); assertEquals(kept, run()); shot("56-card-kept")
+        compose.onRoot().performTouchInput { down(center); moveBy(Offset(-60.dp.toPx(), 0f)) }; settle(200); shot("55-card-dragged"); compose.onRoot().performTouchInput { up() }; settle(); assertEquals("a small push is nothing", 1, run().lapses.size); tap("撤回"); assertEquals(second, run().current); assertTrue(run().lapses.isEmpty())
+        val kept0 = run(); tap("动效"); assertFalse(shelf.lively); shot("61-printed"); compose.onRoot().performTouchInput { click(center) }; settle(); assertTrue(run().shown); shot("62-printed-turned"); val third = run().current!!; compose.onRoot().performTouchInput { swipe(center, center + Offset(width * -0.3f, 0f), 160) }; settle(); assertEquals(4, run().left.indexOf(third)); shot("63-printed-next"); compose.onRoot().performTouchInput { click(center) }; settle(); compose.onRoot().performTouchInput { click(center) }; settle(); assertEquals(2, run().done); tap("动效"); settle(4000); assertTrue(shelf.lively); shot("64-dancing-again"); compose.runOnUiThread { shelf.keep(kept0, list) }; settle(1500)
+        val kept = run(); tap("打开词条"); back(); assertEquals(kept, run()); back(); tap("卡片"); settle(4000); assertEquals(kept, run()); shot("56-card-kept")
         compose.runOnUiThread { var r = run(); while (r.left.size > 1) r = r.pass(); shelf.keep(r, list) }; settle(); repeat(2) { compose.onRoot().performTouchInput { click(center) }; settle() }; assertNull(run().current); shot("57-all-passed"); tap("再来一遍"); assertEquals(100, run().left.size); assertEquals(0, run().done)
         compose.onRoot().performTouchInput { click(center) }; settle(); tap("重置"); shot("58-reset"); compose.onAllNodes(androidx.compose.ui.test.hasText("重置")).onFirst().performClick(); settle(); assertTrue(run().isFresh); back(); back()
-        compose.runOnUiThread { shelf.shown = 2 }; settle(400); val root = book.families.first { it.kind == Kind.root }; compose.runOnUiThread { shelf.go(Route.Listing(Source.Family(root.id))) }; settle(); shot("59-root"); tap("卡片"); repeat(1) { compose.onRoot().performTouchInput { click(center) }; settle() }; shot("60-root-card"); assertTrue(shelf.drills.getValue("family." + root.name).shown); back(); back(); compose.runOnUiThread { shelf.shown = 0 }; tap("背单词")
+        compose.runOnUiThread { shelf.shown = 2 }; settle(400); val root = book.families.first { it.kind == Kind.root }; compose.runOnUiThread { shelf.go(Route.Listing(Source.Family(root.id))) }; settle(); shot("59-root"); tap("卡片"); repeat(1) { compose.onRoot().performTouchInput { click(center) }; settle(4000) }; shot("60-root-card"); assertTrue(shelf.drills.getValue("family." + root.name).shown); back(); back(); compose.runOnUiThread { shelf.shown = 0 }; tap("背单词")
         tap("更多"); compose.onAllNodes(androidx.compose.ui.test.hasText("单词放左边")).onFirst().performClick(); settle(400)
+    }
+
+    /** Every movement as a strip of moments, drawn straight onto pictures. */
+    @Test fun strips() {
+        if (device != "phone" || System.getenv("CIDIAN_STRIPS") == null) return
+        val w = 150; val h = 250; val times0 = listOf(0.06, 0.12, 0.18, 0.26, 0.36, 0.48, 0.64, 0.9, 1.9)
+        fun strip(name: String, kinds: List<Enum<*>>, times: List<Double> = times0, play: (Stage<android.graphics.Path>, Enum<*>, Double, (Double) -> Unit) -> Unit) {
+            val all = android.graphics.Bitmap.createBitmap(w * times.size * 2, h * kinds.size * 2, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(all); c.drawColor(android.graphics.Color.rgb(248, 246, 241)); c.scale(2f, 2f); val painter = Painter().also { it.canvas = c }
+            kinds.forEachIndexed { row, kind -> times.forEachIndexed { col, t ->
+                val stage = Stage<android.graphics.Path>().apply { cx = 195.0; cy = 330.0; this.w = 366.0; this.h = 580.0; barX = 12.0; barY = 24.0; barW = 366.0; part = 0.4 }
+                val off = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)); painter.canvas = off; stage.paint(painter, 100.0); fun run(to: Double) { while (stage.now < to) stage.paint(painter, minOf(to, stage.now + 1 / 60.0)) }
+                play(stage, kind, t, ::run); c.save(); c.translate((col * w).toFloat(), (row * h).toFloat()); c.clipRect(1, 1, w - 1, h - 1); c.scale(w / 390f, w / 390f); painter.canvas = c; stage.paint(painter, stage.now); c.restore()
+            } }
+            java.io.File("build/shots").mkdirs(); java.io.File("build/shots/strip-$name.png").outputStream().use { all.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        }
+        fun Stage<android.graphics.Path>.lay(word: String, gloss: String, turned: Boolean) = deal(Lines.words(word), Letters.set(gloss, 332.0, 220.0, 84.0), turned)
+        strip("enter", Motion.Enter.entries) { s, k, t, run -> s.lay("corporate", "公司的，企业的", false); s.choose(enter = k as Motion.Enter, idle = Motion.Idle.flux); run(100 + t) }
+        strip("idle", Motion.Idle.entries, listOf(1.0, 1.7, 2.2, 2.7, 3.2, 3.7, 4.2, 4.7, 5.2)) { s, k, t, run -> s.lay("ambiguity", "模棱两可", false); s.choose(enter = Motion.Enter.grow, idle = k as Motion.Idle); run(100 + t) }
+        strip("turn", Motion.Turn.entries) { s, k, t, run -> s.lay(listOf("quay", "take the place of", "normalization", "ill", "ambiguity")[k.ordinal], listOf("码头", "代替，取代", "正常化，标准化；规范化", "生病的，不健康的；坏的", "模棱两可，含糊不清")[k.ordinal], false); run(102.0); s.reveal(195.0, 300.0); s.choose(turn = k as Motion.Turn, gloss = Motion.Gloss.entries[k.ordinal]); run(102 + t) }
+        strip("pass", Motion.Pass.entries) { s, k, t, run -> s.lay("reserve", "保留，预留；储量，储备；保护区", true); run(102.0); s.pass(); s.choose(pass = k as Motion.Pass); s.lay("controversy", "争议", false); s.choose(enter = Motion.Enter.entries[k.ordinal]); run(102 + t) }
+        strip("lose", Motion.Lose.entries) { s, k, t, run -> s.lay("outline", "提纲，大纲；概述，勾勒", true); run(102.0); s.drag(90.0, 5.0); run(102.1); s.lose(1.0); s.choose(lose = k as Motion.Lose); s.lay("gross", "总的", false); run(102.1 + t) }
     }
 
     /** Against the real server code running on this computer, after Tests/sync has left an iPhone's sheet there. */

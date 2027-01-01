@@ -23,7 +23,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        UIAppFonts: [Newsreader.ttf, GistHeadline.ttf, NotoSerifSC.ttf, NotoSerifSC-Bold.ttf]
+        UIAppFonts: [Newsreader.ttf, GistHeadline.ttf, NotoSerifSC.ttf, NotoSerifSC-Bold.ttf, ZCOOLQingKe.ttf]
         UILaunchScreen: { UIColorName: LaunchBackground }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
