@@ -17,7 +17,7 @@ struct CiDianApp: App {
                 else { Image("Mark").resizable().frame(width: 64, height: 64).foregroundStyle(Color.ink) }
             }
             .environment(shelf).tint(.ink).task { await shelf.open() }
-            .onChange(of: phase, initial: true) { _, now in if now != .inactive { shelf.sync.watch(now == .active) } }
+            .onChange(of: phase, initial: true) { _, now in if now != .active { DeckFile.finish(); Places.finish() }; if now != .inactive { shelf.sync.watch(now == .active) } }
         }
     }
 }

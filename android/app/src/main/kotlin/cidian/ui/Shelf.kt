@@ -80,7 +80,7 @@ class Shelf(private val app: Context) {
     /** What is uncovered and where each page was left; for this device only. */
     private val spots = AtomicFile(File(app.filesDir, "places.json"))
     var places = runCatching { json.decodeFromString<Places>(spots.readFully().decodeToString()) }.getOrDefault(Places())
-        set(v) { if (v != field) { field = v; if (uncovered != v.peeks) uncovered = v.peeks; disk.execute { write(spots, "places") { json.encodeToString(Places.serializer(), v) } } } }
+        set(v) { if (v != field) { field = v; if (uncovered != v.peeks) uncovered = v.peeks; save("places", spots) { json.encodeToString(Places.serializer(), v) } } }
 
     /** Kept apart, so that scrolling draws nothing again. */
     private var uncovered by mutableStateOf(places.peeks)
@@ -127,8 +127,13 @@ class Shelf(private val app: Context) {
         ledger = next; val shown = next.journal.deck
         if (shown != deck) { if (shown.cards != deck.cards) owned = shown.cards.toHashSet(); deck = shown }
         drills = next.journal.drills.mapValues { it.value.v }
-        disk.execute { write(file, "sheet") { json.encodeToString(Ledger.serializer(), next) } }
+        save("sheet", file) { json.encodeToString(Ledger.serializer(), next) }
     }
+    /** While one state is being written only the latest of those that follow is kept, so quick tapping never builds up a queue that closing the app would cut off. */
+    private val waiting = java.util.concurrent.ConcurrentHashMap<String, () -> String>()
+    private fun save(name: String, file: AtomicFile, text: () -> String) { if (waiting.put(name, text) == null) disk.execute { waiting.remove(name)?.let { write(file, name, it) } } }
+    /** The app is being left: everything is on the disk before it goes. */
+    fun finish() { runCatching { disk.submit {}.get(1, java.util.concurrent.TimeUnit.SECONDS) } }
     private fun write(file: AtomicFile, name: String, text: () -> String) { val out = file.startWrite(); try { out.write(text().toByteArray()); file.finishWrite(out) } catch (e: Exception) { file.failWrite(out); Log.w("CiDian", "$name not saved", e) } }
     fun enter(uid: String) { ledger?.let { keep(it.enter(uid, first)) } }
     fun take(answer: Ledger.Answer, sent: Long?) { ledger?.let { keep(it.take(answer, sent)) } }

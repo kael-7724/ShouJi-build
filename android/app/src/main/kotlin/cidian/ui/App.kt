@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         setContent { Root(shelf) }
     }
     override fun onStart() { super.onStart(); (application as App).shelf.sync.watch(true) }
-    override fun onStop() { super.onStop(); (application as App).shelf.sync.watch(false) }
+    override fun onStop() { super.onStop(); (application as App).shelf.finish(); (application as App).shelf.sync.watch(false) }
 }
 
 /** Where a list of words comes from. */

@@ -82,19 +82,34 @@ import SwiftUI
 
 extension Places {
     private static let url = URL.applicationSupportDirectory.appending(path: "places.json")
-    private static let queue = DispatchQueue(label: "cidian.places", qos: .utility)
+    private static let writer = Writer<Places>(url)
     static func load() -> Places { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Places.self, from: $0) } ?? Places() }
-    func save() {
-        Self.queue.async {
-            try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(self).write(to: Self.url, options: .atomic)
-        }
+    func save() { Self.writer.save(self) }
+    static func finish() { writer.finish() }
+}
+
+/// Puts the newest state on the disk. While one is being written only the latest of those that follow is kept,
+/// so quick tapping never builds up a queue that closing the app would cut off.
+final class Writer<Value: Encodable & Sendable>: @unchecked Sendable {
+    private let url: URL, queue = DispatchQueue(label: "cidian.writer", qos: .userInitiated), lock = NSLock()
+    private var waiting: Value?
+    init(_ url: URL) { self.url = url }
+    func save(_ value: Value) {
+        let isFirst = lock.withLock { let was = waiting == nil; waiting = value; return was }
+        if isFirst { queue.async { self.write() } }
     }
+    private func write() {
+        guard let value = lock.withLock({ let value = waiting; waiting = nil; return value }) else { return }
+        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(value).write(to: url, options: .atomic)
+    }
+    /// Waits until everything is written: the app is being left.
+    func finish() { queue.sync { write() } }
 }
 
 enum DeckFile {
     private static let url = URL.applicationSupportDirectory.appending(path: "sheet.json")
-    private static let queue = DispatchQueue(label: "cidian.deck", qos: .utility)
+    private static let writer = Writer<Ledger>(url)
     /// The sheet as version 1.1 kept it.
     static func old() -> Deck? { (try? Data(contentsOf: .applicationSupportDirectory.appending(path: "deck.json"))).flatMap { try? JSONDecoder().decode(Deck.self, from: $0) } }
     static func load() -> Ledger? {
@@ -104,12 +119,8 @@ enum DeckFile {
         try? FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
         return nil
     }
-    static func save(_ ledger: Ledger) {
-        queue.async {
-            try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(ledger).write(to: url, options: .atomic)
-        }
-    }
+    static func save(_ ledger: Ledger) { writer.save(ledger) }
+    static func finish() { writer.finish() }
 }
 
 /// Speaks on a queue of its own: asking the system for its voices can take seconds the first time, and must not hold up the screen.
