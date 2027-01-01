@@ -163,6 +163,8 @@ struct ListScreen: View {
     @AppStorage("list.cover") private var cover = Cover.none
     @State private var drilling: DrillList?
     @State private var top: String?
+    /// The list is laid out again once its place is known: only a new scroll view takes it over.
+    @State private var turn = 0
     /// The name this list goes by in what the app remembers.
     private var page: String { source.name(in: book) }
     private var words: [Int] { source.words(in: book) }
@@ -191,8 +193,8 @@ struct ListScreen: View {
                 }
             }.scrollTargetLayout().padding(.bottom, 40).column()
         }
-        .scrollPosition(id: $top, anchor: .top)
-        .onAppear { if top == nil { top = shelf.places.rows[page] } }.onChange(of: top) { _, now in if let now { shelf.places.rows[page] = now } }
+        .scrollPosition(id: $top, anchor: .top).id(turn)
+        .onAppear { if turn == 0 { top = shelf.places.rows[page]; turn = 1 } }.onChange(of: top) { _, now in if let now, turn > 0 { shelf.places.rows[page] = now } }
         .fullScreenCover(item: $drilling) { DrillScreen(book: book, list: $0).environment(shelf) }
         .page().navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {

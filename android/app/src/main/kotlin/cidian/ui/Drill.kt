@@ -63,6 +63,7 @@ import cidian.core.Lines
 import cidian.core.Stage
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 
 /** The list a run of cards goes through, and the name its progress is kept under. [sheet]: from the word sheet, which shows the meanings alone; a unit shows them with their parts of speech. */
 data class DrillList(val id: String, val cards: List<String>, val sheet: Boolean) { override fun toString() = id }
@@ -114,7 +115,7 @@ fun DrillScreen(shelf: Shelf, book: Lexicon, list: DrillList) {
     LaunchedEffect(elsewhere) { if (elsewhere != known.value) { known.value = elsewhere; if (elsewhere != run) { run = open(); before = null; stage.clear(); deal() } } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = minOf(maxWidth - 24.dp, 720.dp); val left = (maxWidth - wide) / 2; val top = room.top + 56.dp + 22.dp; val high = maxOf(200.dp, maxHeight - top - room.bottom - 50.dp - 14.dp - 46.dp)
+        val wide = minOf(maxWidth - 24.dp, 1100.dp); val left = (maxWidth - wide) / 2; val top = room.top + 56.dp + 22.dp; val high = maxOf(200.dp, maxHeight - top - room.bottom - 50.dp - 14.dp - 46.dp)
         remember(wide, left, top, high) {
             val first = stage.w == 0.0
             stage.w = wide.value.toDouble(); stage.h = high.value.toDouble(); stage.cx = (left + wide / 2).value.toDouble(); stage.cy = (top + high / 2).value.toDouble(); stage.barX = left.value.toDouble(); stage.barY = top.value - 14.0; stage.barW = stage.w
@@ -172,13 +173,13 @@ fun DrillScreen(shelf: Shelf, book: Lexicon, list: DrillList) {
 private fun Printed(shelf: Shelf, book: Lexicon, card: Card, meaning: String, shown: Boolean, wide: Dp, high: Dp, modifier: Modifier) {
     val w = wide.value - 40.0; val h = high.value.toDouble()
     val sample = book.lead(card.id, shelf.deck.picks[card.id])?.let { (index, number) -> shelf.samples[book.entries[index].word]?.getOrNull(number) }
-    val word = remember(card.id, shown, wide, high, sample == null) { Letters.set(Lines.words(card.title).joinToString(" "), w, h * (if (shown) 0.28 else if (sample == null) 0.8 else 0.5), if (shown) 150.0 else 230.0, 24.0, Letters.Style.serif, if (shown) 1.5 else 2.7) }
-    val gloss = remember(meaning, shown, wide, high, sample == null) { if (shown) Letters.set(meaning, w, h * (if (sample == null) 0.5 else 0.28), 88.0, 18.0, Letters.Style.song, 1.2) else null }
+    val word = remember(card.id, shown, wide, high, sample == null) { Letters.set(Lines.words(card.title).joinToString(" "), w, h * (if (shown) 0.28 else if (sample == null) 0.8 else 0.5), if (shown) max(150.0, w * 0.24) else max(230.0, w * 0.36), 24.0, Letters.Style.serif, if (shown) 1.5 else 2.7) }
+    val gloss = remember(meaning, shown, wide, high, sample == null) { if (shown) Letters.set(meaning, w, h * (if (sample == null) 0.5 else 0.28), max(88.0, w * 0.11), 18.0, Letters.Style.song, 1.2) else null }
     Column(modifier.background(Ink.tile, RoundedCornerShape(34.dp)).padding(horizontal = 20.dp, vertical = 22.dp), Arrangement.spacedBy(20.dp, if (shown || sample != null) Alignment.Top else Alignment.CenterVertically)) {
         if (sample == null) { Plain(word, Modifier.fillMaxWidth()); gloss?.let { Plain(it, Modifier.fillMaxWidth()) } }
         else {
             // As large as the sentence leaves room for.
-            val rest = h - 44 - word.height - 40 - (gloss?.let { it.height + 20 } ?: 0.0) - 30; val size = kotlin.math.sqrt(w * rest / (0.72 * sample.english.length + if (shown) 1.15 * sample.chinese.length else 0.0)).coerceIn(15.0, if (shown) 32.0 else 38.0).toFloat()
+            val rest = if (gloss == null) (h - 84) / 2.25 - 8 else h - 44 - word.height - 40 - gloss.height - 20 - 30; val size = 0.94f * kotlin.math.sqrt(w * max(1.0, rest) / (0.72 * sample.english.length + if (shown) 1.15 * sample.chinese.length else 0.0)).coerceIn(15.0, (if (shown) 32.0 else 38.0) * if (w > 700) 1.5 else 1.0).toFloat()
             Box(if (shown) Modifier else Modifier.weight(1.25f), Alignment.Center) { Plain(word, Modifier.fillMaxWidth()) }; gloss?.let { Plain(it, Modifier.fillMaxWidth()) }; Rule()
             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                 Txt(marked(sample.english, SpanStyle(fontFamily = Face.serif(size, 700))), size = size, font = Face.serif(size, 400), color = Ink.soft, leading = 1.35f)

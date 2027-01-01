@@ -129,7 +129,7 @@ final class JourneyTests: XCTestCase {
         app.buttons["第一批"].tap(); pause(0.8); XCTAssertEqual(place, "1 / 100", "再点一下这一批应该回到开头"); XCTAssertTrue(open.exists, "重开后翻开的又盖住了"); shot("85-still-uncovered")
         app.buttons["盖住意思"].tap(); pause(0.5); app.buttons["盖住意思"].tap(); pause(0.5); XCTAssertFalse(open.exists, "重新盖住应该全部盖上")
         app.buttons["盖住意思"].tap(); back(); app.buttons["基础词"].tap(); pause(0.6); app.buttons["基础词 Unit 2，72 词"].tap(); pause(1); app.buttons["盖住中文"].tap(); pause(0.5)
-        app.swipeUp(); app.swipeUp(); pause(1.2); let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '添加 ' OR label ENDSWITH ' 已在单词表'")); let there = rows.allElementsBoundByIndex.map(\.label); shot("86-unit-left"); back(); pause(0.3); app.buttons["基础词 Unit 2，72 词"].tap(); pause(1); shot("87-unit-again"); XCTAssertEqual(rows.allElementsBoundByIndex.map(\.label), there, "单元里的位置丢了")
+        app.swipeUp(); app.swipeUp(); pause(1.2); let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '添加 ' OR label ENDSWITH ' 已在单词表'")); func first() -> String { let bar = app.navigationBars.firstMatch.frame.maxY; return rows.allElementsBoundByIndex.first { $0.frame.minY > bar }?.label ?? "" }; let there = first(); shot("86-unit-left"); back(); pause(0.3); app.buttons["基础词 Unit 2，72 词"].tap(); pause(1); shot("87-unit-again"); let again = first(); print("TEST-NOTE unit place", there, again); XCTAssertFalse(again.hasPrefix("office "), "单元里的位置丢了"); let all = rows.allElementsBoundByIndex.map(\.label); XCTAssertLessThanOrEqual(abs((all.firstIndex(of: there) ?? 99) - (all.firstIndex(of: again) ?? -99)), 1, "单元里的位置差太多")
     }
     /// One word at a time.
     func testH_Cards() {

@@ -35,7 +35,7 @@ struct DrillScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             GeometryReader { box in
-                let edge = box.safeAreaInsets, screen = CGSize(width: box.size.width + edge.leading + edge.trailing, height: box.size.height + edge.top + edge.bottom), width = min(box.size.width - 24, 720)
+                let edge = box.safeAreaInsets, screen = CGSize(width: box.size.width + edge.leading + edge.trailing, height: box.size.height + edge.top + edge.bottom), width = min(box.size.width - 24, 1100)
                 let card = CGRect(x: (screen.width - width) / 2, y: edge.top + 24, width: width, height: max(200, box.size.height - 24 - 98))
                 ZStack {
                     Color.paper
@@ -130,14 +130,14 @@ struct DrillScreen: View {
     private func page(_ card: Card) -> some View {
         let w = table.width - 40, h = Double(table.height), lines = Lines.words(card.title).joined(separator: " "), shown = run.shown
         let sample: Sample? = book.lead(card.id, pick: shelf.deck.picks[card.id]).flatMap { at in shelf.samples[book.entries[at.index].word].flatMap { $0.indices.contains(at.number) ? $0[at.number] : nil } }
-        let word = Letters.set(lines, wide: w, high: h * (shown ? 0.28 : sample == nil ? 0.8 : 0.5), from: shown ? 150 : 230, least: 24, style: .serif, most: shown ? 1.5 : 2.7)
-        let gloss = shown ? Letters.set(meaning(card), wide: w, high: h * (sample == nil ? 0.5 : 0.28), from: 88, least: 18, style: .song, most: 1.2) : nil
+        let word = Letters.set(lines, wide: w, high: h * (shown ? 0.28 : sample == nil ? 0.8 : 0.5), from: shown ? max(150, w * 0.24) : max(230, w * 0.36), least: 24, style: .serif, most: shown ? 1.5 : 2.7)
+        let gloss = shown ? Letters.set(meaning(card), wide: w, high: h * (sample == nil ? 0.5 : 0.28), from: max(88, w * 0.11), least: 18, style: .song, most: 1.2) : nil
         return VStack(spacing: 20) {
             Plain(text: word).frame(maxHeight: shown ? nil : .infinity)
             if let gloss { Plain(text: gloss) }
             if let sample {
                 // As large as the sentence leaves room for.
-                let rest = h - 114 - word.height - (gloss.map { $0.height + 20 } ?? 0), long = 0.72 * Double(sample.english.count) + (shown ? 1.15 * Double(sample.chinese.count) : 0), size = max(15, min(shown ? 32 : 38, (w * max(1, rest) / long).squareRoot()))
+                let rest = gloss.map { h - 134 - word.height - $0.height } ?? (h - 84) / 2.25 - 8, long = 0.72 * Double(sample.english.count) + (shown ? 1.15 * Double(sample.chinese.count) : 0), size = max(14, 0.94 * min((shown ? 34 : 40) * (w > 700 ? 1.5 : 1), (w * max(1, rest) / long).squareRoot()))
                 Rectangle().fill(Color.line).frame(height: 0.7)
                 VStack(alignment: .leading, spacing: 12) {
                     marked(sample.english, .serif(size, 400), .serif(size, 700)).lineSpacing(size * 0.12)
